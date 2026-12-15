@@ -3,7 +3,13 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Beam Inventory Offline — Multi-Tenant SaaS &amp; Store Control</title>
+<title>Beam Inventory Cloud — Restaurant Inventory &amp; Store Control Software</title>
+<meta name="description" content="Beam Inventory Cloud: Multi-tenant restaurant inventory management, store requisition control, recipe portion tracking, and permanent daily audit reports." />
+<meta name="keywords" content="Beam Inventory, restaurant inventory software, store requisition system, kitchen bar stock control, Nigeria restaurant software" />
+<meta name="robots" content="index, follow" />
+<meta property="og:title" content="Beam Inventory Cloud — Restaurant Inventory &amp; Store Control" />
+<meta property="og:description" content="Multi-tenant restaurant store control, department requisitions, recipe prep deduction, and forever-sealed daily audit reports." />
+<meta property="og:type" content="website" />
 <style>
   :root {
     --bg: #070b14;
@@ -793,11 +799,11 @@
       <div class="brand-left">
         <div class="brand-emblem">B</div>
         <div>
-          <div class="brand-name">Beam Inventory Offline</div>
+          <div class="brand-name">Beam Inventory Cloud</div>
           <div style="font-size:11.5px;color:var(--text-muted);" id="loginBizSubtitle">Restaurant Inventory &amp; Store Control</div>
         </div>
       </div>
-      <span class="offline-badge"><span class="pulse-dot"></span>Offline Ready</span>
+      <span class="offline-badge" id="cloudSyncBadge"><span class="pulse-dot"></span>Cloud + Offline</span>
     </div>
 
     <!-- CLEAN 2-BUTTON SWITCHER: REGISTER RESTAURANT / LOGIN -->
@@ -897,7 +903,7 @@
       <div id="sideBusinessDayBox" style="background:var(--surface);border:1px solid rgba(245,158,11,0.3);border-radius:10px;padding:9px 11px;margin-bottom:10px;font-size:11.5px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <span style="color:var(--text-muted);font-weight:700;text-transform:uppercase;font-size:10px;">Active Business Date</span>
-          <span class="pill pill-gold" id="sideActiveBizDate">2026-12-11</span>
+          <span class="pill pill-gold" id="sideActiveBizDate">2026-12-15</span>
         </div>
         <div style="color:var(--text-muted);font-size:10.5px;margin-top:4px;" id="sideMidnightCountdown">Fresh Day Rollover at 00:00</div>
       </div>
@@ -1122,7 +1128,7 @@
 
         <div class="panel">
           <div class="panel-header">
-            <div class="panel-title" id="dashRightPanelTitle">Recent Store &amp; Department Activity</div>
+            <div class="panel-title" id="dashRightPanelTitle">Today's Store &amp; Department Activity</div>
             <button class="btn btn-ghost btn-sm no-print" onclick="switchView('requisitions')">Open Requisitions →</button>
           </div>
           <div class="table-wrap" style="max-height:320px;">
@@ -1212,8 +1218,8 @@
         <div class="panel">
           <div class="panel-header">
             <div>
-              <div class="panel-title" id="reqQueueTitle">📋 Department Requisitions &amp; Issued Receipts</div>
-              <div style="font-size:12px;color:var(--text-muted);" id="reqQueueSub">Track requested quantities vs. store-approved rationed quantities.</div>
+              <div class="panel-title" id="reqQueueTitle">📋 Today's Department Requisitions &amp; Issued Receipts</div>
+              <div style="font-size:12px;color:var(--text-muted);" id="reqQueueSub">Fresh daily sheet — previous days are sealed inside Official Reports.</div>
             </div>
           </div>
           <div class="table-wrap" style="max-height:500px;">
@@ -1385,7 +1391,7 @@
 
         <div class="panel">
           <div class="panel-header">
-            <div class="panel-title">Stock In Ledger</div>
+            <div class="panel-title">Today's Stock In Ledger</div>
           </div>
           <div class="table-wrap" style="max-height:480px;">
             <table>
@@ -1436,7 +1442,7 @@
 
         <div class="panel">
           <div class="panel-header">
-            <div class="panel-title">Stock Out Ledger</div>
+            <div class="panel-title">Today's Stock Out Ledger</div>
           </div>
           <div class="table-wrap" style="max-height:480px;">
             <table>
@@ -1997,6 +2003,10 @@
 <div id="toast" class="toast hidden"></div>
 
 <script>
+const SUPABASE_URL = 'https://czmsaohqarnyozqykihy.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_-7b9_Kd5YqdBz3x_NO8RFg_Ps0M9WDb';
+const SUPABASE_CLOUD_ROW_ID = 'beam_global_platform_v1';
+
 const MASTER_STORAGE_KEY = 'beam_creator_saas_persistent_master';
 const LEGACY_STORAGE_KEYS = [
   'beam_creator_saas_v6_clean',
@@ -2032,8 +2042,38 @@ function generatePrimaryKey() {
 
 function getDaysRemaining(tenant) {
   if (!tenant || !tenant.expiresAt) return 0;
-  const diffMs = new Date(tenant.expiresAt).getTime() - Date.now();
-  return Math.max(0, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+  const now = new Date();
+  const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const expDate = new Date(tenant.expiresAt);
+  const expMidnight = new Date(expDate.getFullYear(), expDate.getMonth(), expDate.getDate()).getTime();
+  const diffDays = Math.round((expMidnight - todayMidnight) / (1000 * 60 * 60 * 24));
+  return Math.max(0, diffDays);
+}
+
+function formatExpiryDateLabel(tenant) {
+  if (!tenant || !tenant.expiresAt) return '—';
+  const d = new Date(tenant.expiresAt);
+  if (isNaN(d.getTime())) return '—';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function parseLegacyCreatedAtTimestamp(createdAtStr) {
+  if (!createdAtStr) return null;
+  const parsed = new Date(createdAtStr);
+  if (!isNaN(parsed.getTime())) return parsed.getTime();
+  const slashParts = String(createdAtStr).split('/');
+  if (slashParts.length === 3) {
+    const a = Number(slashParts[0]);
+    const b = Number(slashParts[1]);
+    const y = Number(slashParts[2]);
+    if (y > 2000) {
+      const month = a > 12 ? b - 1 : a - 1;
+      const day = a > 12 ? a : b;
+      const dt = new Date(y, month, day);
+      if (!isNaN(dt.getTime())) return dt.getTime();
+    }
+  }
+  return null;
 }
 
 function getTodayBusinessDateStr() {
@@ -2044,51 +2084,108 @@ function getTodayBusinessDateStr() {
   return `${y}-${m}-${d}`;
 }
 
-function ensureActiveBusinessDate(tenant) {
-  if (!tenant) return getTodayBusinessDateStr();
-  const realToday = getTodayBusinessDateStr();
-  if (!tenant.activeBusinessDate) {
-    tenant.activeBusinessDate = realToday;
-  } else if (tenant.activeBusinessDate < realToday) {
-    tenant.activeBusinessDate = realToday;
+function extractRecordBusinessDate(rec) {
+  if (rec && rec.bizDate) return rec.bizDate;
+  if (rec && rec.date) {
+    const isoMatch = String(rec.date).match(/^(\d{4}-\d{2}-\d{2})/);
+    if (isoMatch) return isoMatch[1];
+    const parsed = new Date(rec.date);
+    if (!isNaN(parsed.getTime())) {
+      return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+    }
   }
-  return tenant.activeBusinessDate;
+  return getTodayBusinessDateStr();
+}
+
+function ensureDailyFreshRollover(tenant) {
+  if (!tenant) return false;
+  const calendarToday = getTodayBusinessDateStr();
+  if (!tenant.activeBusinessDate) {
+    tenant.activeBusinessDate = calendarToday;
+    return true;
+  }
+  if (!Array.isArray(tenant.closedDaysArchive)) {
+    tenant.closedDaysArchive = [];
+  }
+  if (tenant.activeBusinessDate < calendarToday) {
+    const prevDate = tenant.activeBusinessDate;
+    if (!tenant.closedDaysArchive.some(d => d.date === prevDate)) {
+      tenant.closedDaysArchive.unshift({
+        date: prevDate,
+        sealedAt: new Date().toLocaleString(),
+        mode: 'Automatic Midnight Rollover'
+      });
+    }
+    tenant.activeBusinessDate = calendarToday;
+    return true;
+  }
+  return false;
+}
+
+function getTimeUntilMidnightLabel() {
+  const now = new Date();
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0);
+  const diffMs = Math.max(0, midnight - now);
+  const hrs = Math.floor(diffMs / 3600000);
+  const mins = Math.floor((diffMs % 3600000) / 60000);
+  return `Fresh page in ${hrs}h ${mins}m (00:00)`;
 }
 
 function getDefaultPermissionsForRole(role) {
-  return {
-    canReq: ['OWNER', 'AUDIT', 'STORE_MANAGER', 'HOD', 'DEPT_STAFF'].includes(role),
-    canIssue: ['OWNER', 'STORE_MANAGER'].includes(role),
-    canStockIn: ['OWNER', 'STORE_MANAGER'].includes(role),
-    canStockOut: ['OWNER', 'STORE_MANAGER'].includes(role),
-    canReport: ['OWNER', 'AUDIT', 'HOD'].includes(role)
-  };
+  switch (role) {
+    case 'OWNER':
+      return { canReq: true, canIssue: true, canStockIn: true, canStockOut: true, canViewReport: true };
+    case 'AUDIT':
+      return { canReq: true, canIssue: false, canStockIn: false, canStockOut: false, canViewReport: true };
+    case 'STORE_MANAGER':
+      return { canReq: true, canIssue: true, canStockIn: true, canStockOut: true, canViewReport: false };
+    case 'HOD':
+      return { canReq: true, canIssue: false, canStockIn: false, canStockOut: false, canViewReport: true };
+    case 'DEPT_STAFF':
+      return { canReq: true, canIssue: false, canStockIn: false, canStockOut: false, canViewReport: false };
+    default:
+      return { canReq: false, canIssue: false, canStockIn: false, canStockOut: false, canViewReport: false };
+  }
 }
 
-function userHasPermission(user, permKey) {
+function userHasPerm(user, permKey) {
   if (!user) return false;
   if (user.role === 'OWNER') return true;
-  if (user.permissions && typeof user.permissions[permKey] === 'boolean') {
-    return user.permissions[permKey];
-  }
-  return Boolean(getDefaultPermissionsForRole(user.role)[permKey]);
+  const perms = user.permissions || getDefaultPermissionsForRole(user.role);
+  return Boolean(perms[permKey]);
 }
 
 function checkTenantAutomatedSubscription(tenant) {
   if (!tenant) return false;
   let mutated = false;
-  if (!tenant.expiresAt) {
-    const days = Number(tenant.durationDays || 30);
-    tenant.expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+  const days = Number(tenant.durationDays || 30);
+
+  if (!tenant.activatedAt) {
+    const legacyTs = parseLegacyCreatedAtTimestamp(tenant.createdAt);
+    if (tenant.expiresAt) {
+      const expMs = new Date(tenant.expiresAt).getTime();
+      tenant.activatedAt = !isNaN(expMs)
+        ? new Date(expMs - days * 24 * 60 * 60 * 1000).toISOString()
+        : new Date(legacyTs || Date.now()).toISOString();
+    } else {
+      tenant.activatedAt = new Date(legacyTs || Date.now()).toISOString();
+    }
     mutated = true;
   }
+
+  if (!tenant.expiresAt) {
+    const baseMs = new Date(tenant.activatedAt).getTime() || Date.now();
+    tenant.expiresAt = new Date(baseMs + days * 24 * 60 * 60 * 1000).toISOString();
+    mutated = true;
+  }
+
   const daysLeft = getDaysRemaining(tenant);
   if (daysLeft <= 0 && tenant.status === 'ACTIVE') {
     tenant.status = 'LOCKED';
     tenant.expiryNotice = 'Your subscription period has ended and access was automatically closed. Contact the Software Creator to renew.';
     mutated = true;
   } else if (daysLeft > 0 && daysLeft <= 7 && tenant.status === 'ACTIVE') {
-    const autoWarn = `Your subscription has ${daysLeft} day(s) remaining (less than 1 week). Please renew with the Software Creator before automatic closure.`;
+    const autoWarn = `Your subscription has ${daysLeft} day(s) remaining (expires ${formatExpiryDateLabel(tenant)}). Please renew with the Software Creator before automatic closure.`;
     if (!tenant.expiryNotice || tenant.expiryNotice.includes('day(s) remaining')) {
       tenant.expiryNotice = autoWarn;
       mutated = true;
@@ -2099,6 +2196,7 @@ function checkTenantAutomatedSubscription(tenant) {
 
 function createTenantInstance({ id, primaryKey, bizName, bizEmail, bizAddress, bizPhone, ownerName, plan, durationDays, ownerPin, status }) {
   const days = Number(durationDays || 30);
+  const nowIso = new Date().toISOString();
   const expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
   return {
     id: id || 'tenant_' + Date.now(),
@@ -2110,15 +2208,17 @@ function createTenantInstance({ id, primaryKey, bizName, bizEmail, bizAddress, b
     ownerName: ownerName || 'Restaurant Owner',
     plan: plan || `${days} Days Plan`,
     durationDays: days,
+    activatedAt: nowIso,
     expiresAt,
+    subUpdatedAt: nowIso,
     status: status || 'ACTIVE',
     expiryNotice: '',
     createdAt: new Date().toLocaleDateString(),
     activeBusinessDate: getTodayBusinessDateStr(),
+    closedDaysArchive: [],
     runtimeConfig: {
       lowStockThreshold: 5,
       currencySymbol: '₦',
-      allowNegativeStock: false,
       strictDepartmentIsolation: true,
       autoDeductOnRecipeSale: true
     },
@@ -2127,7 +2227,7 @@ function createTenantInstance({ id, primaryKey, bizName, bizEmail, bizAddress, b
       {
         sender: 'creator',
         author: 'Software Creator',
-        text: `Welcome ${bizName}! Your Primary Key (${primaryKey}) is active for ${days} days. Message here anytime you need support or renewal.`,
+        text: `Welcome ${bizName}! Your Primary Key (${primaryKey}) is active for ${days} days. Internal Audit can now create your custom departments and assign staff PINs.`,
         time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
       }
     ],
@@ -2162,6 +2262,15 @@ function normalizePlatformSchema(parsed) {
   const tenants = Array.isArray(parsed.tenants) ? parsed.tenants : [];
   const keyRequests = Array.isArray(parsed.keyRequests) ? parsed.keyRequests : [];
   const migratedTenants = tenants.map(t => {
+    const days = Number(t.durationDays || 30);
+    const legacyTs = parseLegacyCreatedAtTimestamp(t.createdAt);
+    const resolvedActivatedAt = t.activatedAt || (
+      t.expiresAt
+        ? new Date(new Date(t.expiresAt).getTime() - days * 24 * 60 * 60 * 1000).toISOString()
+        : new Date(legacyTs || Date.now()).toISOString()
+    );
+    const resolvedExpiresAt = t.expiresAt || new Date(new Date(resolvedActivatedAt).getTime() + days * 24 * 60 * 60 * 1000).toISOString();
+
     const migrated = {
       id: t.id || 'tenant_' + Date.now() + Math.random().toString(36).slice(2, 5),
       primaryKey: t.primaryKey || generatePrimaryKey(),
@@ -2170,50 +2279,59 @@ function normalizePlatformSchema(parsed) {
       bizAddress: t.bizAddress || '',
       bizPhone: t.bizPhone || '',
       ownerName: t.ownerName || 'Restaurant Owner',
-      plan: t.plan || '30 Days Plan',
-      durationDays: Number(t.durationDays || 30),
-      expiresAt: t.expiresAt || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+      plan: t.plan || `${days} Days Plan`,
+      durationDays: days,
+      activatedAt: resolvedActivatedAt,
+      expiresAt: resolvedExpiresAt,
+      subUpdatedAt: t.subUpdatedAt || resolvedActivatedAt,
       status: t.status || 'ACTIVE',
       expiryNotice: t.expiryNotice || '',
       createdAt: t.createdAt || new Date().toLocaleDateString(),
       activeBusinessDate: t.activeBusinessDate || getTodayBusinessDateStr(),
+      closedDaysArchive: Array.isArray(t.closedDaysArchive) ? t.closedDaysArchive : [],
       runtimeConfig: t.runtimeConfig || {
         lowStockThreshold: 5,
         currencySymbol: '₦',
-        allowNegativeStock: false,
         strictDepartmentIsolation: true,
         autoDeductOnRecipeSale: true
       },
       errorLogs: Array.isArray(t.errorLogs) ? t.errorLogs : [],
       supportMessages: Array.isArray(t.supportMessages) ? t.supportMessages : [],
-      departments: Array.isArray(t.departments) ? t.departments : [],
-      users: Array.isArray(t.users) && t.users.length
-        ? t.users.map(u => ({
-            ...u,
-            permissions: { ...getDefaultPermissionsForRole(u.role), ...(u.permissions || {}) }
-          }))
-        : [{ id: 1, name: t.ownerName || 'Restaurant Owner', role: 'OWNER', dept: 'All', pin: '1111', permissions: getDefaultPermissionsForRole('OWNER') }],
-      items: Array.isArray(t.items)
-        ? t.items.map(it => ({ ...it, deptNames: Array.isArray(it.deptNames) ? it.deptNames : [] }))
-        : [],
+      departments: Array.isArray(t.departments) ? t.departments.map(d => ({
+        ...d,
+        allowedItems: Array.isArray(d.allowedItems) ? d.allowedItems : [],
+        allowedRecipes: Array.isArray(d.allowedRecipes) ? d.allowedRecipes : []
+      })) : [],
+      users: Array.isArray(t.users) ? t.users.map(u => ({
+        ...u,
+        permissions: u.permissions ? { ...getDefaultPermissionsForRole(u.role), ...u.permissions } : getDefaultPermissionsForRole(u.role)
+      })) : [],
+      items: Array.isArray(t.items) ? t.items : [],
       recipes: Array.isArray(t.recipes) ? t.recipes : [],
-      transactions: Array.isArray(t.transactions)
-        ? t.transactions.map(tx => ({ ...tx, bizDate: tx.bizDate || getTodayBusinessDateStr() }))
-        : [],
-      requisitions: Array.isArray(t.requisitions)
-        ? t.requisitions.map(rq => ({ ...rq, bizDate: rq.bizDate || getTodayBusinessDateStr() }))
-        : [],
-      audits: Array.isArray(t.audits)
-        ? t.audits.map(au => ({ ...au, bizDate: au.bizDate || getTodayBusinessDateStr() }))
-        : []
+      transactions: Array.isArray(t.transactions) ? t.transactions.map(tx => ({
+        ...tx,
+        bizDate: extractRecordBusinessDate(tx)
+      })) : [],
+      requisitions: Array.isArray(t.requisitions) ? t.requisitions.map(rq => ({
+        ...rq,
+        bizDate: extractRecordBusinessDate(rq)
+      })) : [],
+      audits: Array.isArray(t.audits) ? t.audits.map(au => ({
+        ...au,
+        bizDate: extractRecordBusinessDate(au)
+      })) : []
     };
-    ensureActiveBusinessDate(migrated);
     checkTenantAutomatedSubscription(migrated);
+    ensureDailyFreshRollover(migrated);
     return migrated;
   });
 
+  const activeId = migratedTenants.some(t => t.id === parsed.activeTenantId)
+    ? parsed.activeTenantId
+    : (migratedTenants[0]?.id || null);
+
   return {
-    activeTenantId: parsed.activeTenantId || (migratedTenants[0]?.id || null),
+    activeTenantId: activeId,
     tenants: migratedTenants,
     keyRequests
   };
@@ -2230,20 +2348,20 @@ function loadPlatform() {
         return normalized;
       }
     }
-    // Automatically recover and migrate any existing restaurants & logins from earlier versions
-    for (const legacyKey of LEGACY_STORAGE_KEYS) {
-      const legacyRaw = localStorage.getItem(legacyKey);
+
+    for (const oldKey of LEGACY_STORAGE_KEYS) {
+      const legacyRaw = localStorage.getItem(oldKey);
       if (legacyRaw) {
-        const parsedLegacy = JSON.parse(legacyRaw);
-        if (parsedLegacy && (Array.isArray(parsedLegacy.tenants) || Array.isArray(parsedLegacy.keyRequests))) {
-          const migrated = normalizePlatformSchema(parsedLegacy);
-          localStorage.setItem(MASTER_STORAGE_KEY, JSON.stringify(migrated));
-          return migrated;
+        const legacyParsed = JSON.parse(legacyRaw);
+        if (legacyParsed && Array.isArray(legacyParsed.tenants) && legacyParsed.tenants.length > 0) {
+          const recovered = normalizePlatformSchema(legacyParsed);
+          localStorage.setItem(MASTER_STORAGE_KEY, JSON.stringify(recovered));
+          return recovered;
         }
       }
     }
   } catch (e) {
-    // Fallback to clean state
+    // Fallback cleanly without wiping storage
   }
   const init = createInitialPlatform();
   localStorage.setItem(MASTER_STORAGE_KEY, JSON.stringify(init));
@@ -2255,13 +2373,137 @@ let state = getActiveTenant();
 let currentUser = null;
 
 function getActiveTenant() {
-  if (!platform.tenants.length) return null;
-  return platform.tenants.find(t => t.id === platform.activeTenantId) || platform.tenants[0];
+  if (!platform.tenants || platform.tenants.length === 0) return null;
+  const found = platform.tenants.find(t => t.id === platform.activeTenantId) || platform.tenants[0];
+  let changed = false;
+  if (checkTenantAutomatedSubscription(found)) changed = true;
+  if (ensureDailyFreshRollover(found)) changed = true;
+  if (changed) saveState();
+  return found;
+}
+
+let _cloudSyncInFlight = false;
+
+function updateCloudBadgeStatus(statusText, isOnline = true) {
+  const badge = document.getElementById('cloudSyncBadge');
+  if (!badge) return;
+  badge.innerHTML = `<span class="pulse-dot" style="background:${isOnline ? 'var(--success)' : 'var(--warning)'};"></span>${escapeHtml(statusText)}`;
+}
+
+async function pushPlatformToSupabase() {
+  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY || _cloudSyncInFlight) return;
+  _cloudSyncInFlight = true;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/beam_cloud_state?on_conflict=id`, {
+      method: 'POST',
+      headers: {
+        'apikey': SUPABASE_PUBLISHABLE_KEY,
+        'Authorization': `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+        'Content-Type': 'application/json',
+        'Prefer': 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify({
+        id: SUPABASE_CLOUD_ROW_ID,
+        payload: platform,
+        updated_at: new Date().toISOString()
+      })
+    });
+    if (res.ok) {
+      updateCloudBadgeStatus('Cloud Synced', true);
+    } else {
+      updateCloudBadgeStatus('Offline Mode', false);
+    }
+  } catch (err) {
+    updateCloudBadgeStatus('Offline Mode', false);
+  } finally {
+    _cloudSyncInFlight = false;
+  }
+}
+
+async function pullPlatformFromSupabase(silent = true) {
+  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) return;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/beam_cloud_state?id=eq.${encodeURIComponent(SUPABASE_CLOUD_ROW_ID)}&select=payload,updated_at`, {
+      method: 'GET',
+      headers: {
+        'apikey': SUPABASE_PUBLISHABLE_KEY,
+        'Authorization': `Bearer ${SUPABASE_PUBLISHABLE_KEY}`
+      }
+    });
+    if (!res.ok) {
+      updateCloudBadgeStatus('Offline Mode', false);
+      return;
+    }
+    const rows = await res.json();
+    if (Array.isArray(rows) && rows.length > 0 && rows[0].payload) {
+      const cloudNormalized = normalizePlatformSchema(rows[0].payload);
+
+      const mergedTenantMap = new Map();
+      (platform.tenants || []).forEach(lt => mergedTenantMap.set(lt.id, lt));
+      (cloudNormalized.tenants || []).forEach(ct => {
+        const lt = mergedTenantMap.get(ct.id);
+        if (!lt) {
+          mergedTenantMap.set(ct.id, ct);
+        } else {
+          const cloudScore = (ct.transactions?.length || 0) + (ct.requisitions?.length || 0) + (ct.items?.length || 0) + (ct.departments?.length || 0) + (ct.users?.length || 0);
+          const localScore = (lt.transactions?.length || 0) + (lt.requisitions?.length || 0) + (lt.items?.length || 0) + (lt.departments?.length || 0) + (lt.users?.length || 0);
+          const winner = cloudScore >= localScore ? { ...ct } : { ...lt };
+
+          const cloudSubTs = new Date(ct.subUpdatedAt || 0).getTime();
+          const localSubTs = new Date(lt.subUpdatedAt || 0).getTime();
+          const latestSubSource = localSubTs > cloudSubTs ? lt : ct;
+          winner.activatedAt = latestSubSource.activatedAt;
+          winner.expiresAt = latestSubSource.expiresAt;
+          winner.durationDays = latestSubSource.durationDays;
+          winner.plan = latestSubSource.plan;
+          winner.status = latestSubSource.status;
+          winner.expiryNotice = latestSubSource.expiryNotice;
+          winner.subUpdatedAt = latestSubSource.subUpdatedAt;
+          checkTenantAutomatedSubscription(winner);
+          mergedTenantMap.set(ct.id, winner);
+        }
+      });
+
+      const mergedReqMap = new Map();
+      (platform.keyRequests || []).forEach(lr => mergedReqMap.set(lr.id, lr));
+      (cloudNormalized.keyRequests || []).forEach(cr => {
+        const lr = mergedReqMap.get(cr.id);
+        if (!lr || cr.status !== 'PENDING') {
+          mergedReqMap.set(cr.id, cr);
+        }
+      });
+
+      platform.tenants = Array.from(mergedTenantMap.values());
+      platform.keyRequests = Array.from(mergedReqMap.values());
+      if (!platform.activeTenantId && platform.tenants.length > 0) {
+        platform.activeTenantId = platform.tenants[0].id;
+      }
+
+      localStorage.setItem(MASTER_STORAGE_KEY, JSON.stringify(platform));
+      state = getActiveTenant();
+      updateCloudBadgeStatus('Cloud Synced', true);
+
+      if (currentUser) {
+        if (isCreator()) {
+          renderCreatorConsole();
+        } else {
+          populateDropdowns();
+          refreshAll();
+        }
+      }
+      if (!silent) showToast('Synced latest data from Beam Cloud.');
+    } else {
+      await pushPlatformToSupabase();
+    }
+  } catch (err) {
+    updateCloudBadgeStatus('Offline Mode', false);
+  }
 }
 
 function saveState() {
   try {
     localStorage.setItem(MASTER_STORAGE_KEY, JSON.stringify(platform));
+    pushPlatformToSupabase();
   } catch (e) {
     showToast('Storage limit reached. Download a JSON backup.');
   }
@@ -2297,18 +2539,18 @@ function escapeHtml(val) {
     .replace(/"/g, '&quot;');
 }
 
-// ==================== LOGIN, REGISTRATION & 4-DIGIT PIN GATE ====================
+function isValidFourDigitPin(pin) {
+  return /^\d{4}$/.test(String(pin || '').trim());
+}
+
+// ==================== LOGIN, 4-FIELD REGISTRATION & 1-TO-1 PRIMARY KEY ACTIVATION ====================
 function appendPin(d) {
   const inp = document.getElementById('pinInput');
   if (inp.value.length >= 4) return;
   inp.value += d;
   inp.focus();
   if (inp.value.length === 4) {
-    setTimeout(() => {
-      if (document.getElementById('pinInput').value.length === 4) {
-        handlePinLogin();
-      }
-    }, 100);
+    attemptPinLogin(inp.value);
   }
 }
 
@@ -2316,7 +2558,7 @@ function handlePinInputTyping() {
   const inp = document.getElementById('pinInput');
   inp.value = inp.value.replace(/\D/g, '').slice(0, 4);
   if (inp.value.length === 4) {
-    handlePinLogin();
+    attemptPinLogin(inp.value);
   }
 }
 
@@ -2355,7 +2597,7 @@ function openPrimaryKeyEntry(e) {
   document.getElementById('activateKeyStep').classList.remove('hidden');
   document.getElementById('registrationFeedbackBox').innerHTML = `
     <div style="padding:10px;border-radius:9px;background:rgba(59,130,246,0.14);border:1px solid rgba(59,130,246,0.35);color:#bfdbfe;">
-      Enter the <strong>Primary Key</strong> issued by the Software Creator and your 4-digit Owner Master PIN to open your restaurant dashboard.
+      Enter the <strong>Primary Key</strong> issued by the Software Creator and your <strong>4-digit Owner PIN</strong> to launch your dashboard.
     </div>`;
 }
 
@@ -2365,7 +2607,7 @@ function promptCreatorLogin(e) {
   const inp = document.getElementById('pinInput');
   inp.value = '';
   inp.focus();
-  showToast('Enter your 4-digit Software Creator PIN (0000).');
+  showToast('Enter your 4-digit Creator PIN to open the Creator Console.');
 }
 
 function handleRestaurantRegistration(e) {
@@ -2373,10 +2615,10 @@ function handleRestaurantRegistration(e) {
   const bizName = document.getElementById('regBizName').value.trim();
   const bizEmail = document.getElementById('regBizEmail').value.trim();
   const bizPhone = document.getElementById('regBizPhone').value.trim();
-  const desiredPin = document.getElementById('regDesiredPin').value.replace(/\D/g, '').trim();
+  const desiredPin = document.getElementById('regDesiredPin').value.trim();
 
-  if (desiredPin.length !== 4 || desiredPin === CREATOR_PIN) {
-    showToast('Please enter a valid 4-digit Owner Master PIN.');
+  if (!isValidFourDigitPin(desiredPin) || desiredPin === CREATOR_PIN) {
+    showToast('Owner Master PIN must be 4 numeric digits (cannot be 0000).');
     return;
   }
 
@@ -2402,16 +2644,21 @@ function handleRestaurantRegistration(e) {
   const box = document.getElementById('registrationFeedbackBox');
   if (box) {
     box.innerHTML = `<div style="padding:10px;border-radius:9px;background:rgba(16,185,129,0.14);border:1px solid rgba(16,185,129,0.35);color:#6ee7b7;">
-      ✓ <strong>${escapeHtml(bizName)}</strong> registered! Your details have been sent to the Software Creator. Once payment is verified and your Primary Key is dispatched, enter it below to unlock your dashboard.
+      ✓ <strong>${escapeHtml(bizName)}</strong> registered! Your Primary Key request has been sent to the Software Creator. Once issued, enter your Primary Key below to launch your Owner Dashboard.
     </div>`;
   }
-  showToast(`Registered ${bizName}! Request dispatched to Creator.`);
+  showToast(`Registered ${bizName}! Enter your Primary Key once issued.`);
 }
 
 function handleActivatePrimaryKey(e) {
   e.preventDefault();
   const keyInput = document.getElementById('activatePrimaryKeyInput').value.trim().toUpperCase();
-  const pinInput = document.getElementById('activateOwnerPinInput').value.replace(/\D/g, '').trim();
+  const pinInput = document.getElementById('activateOwnerPinInput').value.trim();
+
+  if (!isValidFourDigitPin(pinInput)) {
+    showToast('Enter your 4-digit Owner Master PIN.');
+    return;
+  }
 
   const tenant = platform.tenants.find(t => t.primaryKey.toUpperCase() === keyInput);
   if (!tenant) {
@@ -2423,13 +2670,13 @@ function handleActivatePrimaryKey(e) {
   saveState();
 
   if (tenant.status === 'LOCKED') {
-    showToast(`SUBSCRIPTION CLOSED: "${tenant.bizName}" subscription has expired or is locked. Contact the Software Creator.`);
+    showToast(`ACCESS LOCKED: "${tenant.bizName}" subscription has expired. Contact Software Creator.`);
     return;
   }
 
   const ownerUser = tenant.users.find(u => u.role === 'OWNER' && u.pin === pinInput);
   if (!ownerUser) {
-    showToast('4-digit Owner Master PIN does not match this Primary Key.');
+    showToast('4-digit Owner PIN does not match this Primary Key.');
     return;
   }
 
@@ -2444,12 +2691,13 @@ function handleActivatePrimaryKey(e) {
 }
 
 function handlePinLogin(e) {
-  if (e) e.preventDefault();
-  const entered = document.getElementById('pinInput').value.replace(/\D/g, '').trim();
-  if (entered.length !== 4) {
-    showToast('Enter a 4-digit PIN.');
-    return;
-  }
+  e.preventDefault();
+  const entered = document.getElementById('pinInput').value.trim();
+  attemptPinLogin(entered);
+}
+
+function attemptPinLogin(entered) {
+  if (!isValidFourDigitPin(entered)) return;
 
   if (entered === CREATOR_PIN) {
     currentUser = {
@@ -2473,7 +2721,6 @@ function handlePinLogin(e) {
     : [...platform.tenants];
 
   for (const t of orderedTenants) {
-    if (!t) continue;
     const u = (t.users || []).find(usr => usr.pin === entered);
     if (u) {
       matchedTenant = t;
@@ -2484,7 +2731,7 @@ function handlePinLogin(e) {
 
   if (!matchedTenant || !matchedUser) {
     document.getElementById('pinInput').value = '';
-    showToast('Invalid 4-digit PIN. Register your restaurant or verify your PIN.');
+    showToast('Invalid 4-digit PIN. Check your PIN or register your restaurant.');
     return;
   }
 
@@ -2493,7 +2740,7 @@ function handlePinLogin(e) {
 
   if (matchedTenant.status === 'LOCKED') {
     document.getElementById('pinInput').value = '';
-    showToast(`ACCESS CLOSED: "${matchedTenant.bizName}" subscription has expired or is locked. Contact the Software Creator.`);
+    showToast(`ACCESS LOCKED: "${matchedTenant.bizName}" subscription has ended. Contact the Software Creator.`);
     return;
   }
 
@@ -2514,188 +2761,17 @@ function isIT() { return currentUser && currentUser.role === 'IT_ADMIN'; }
 function isStoreManager() { return currentUser && currentUser.role === 'STORE_MANAGER'; }
 function isHOD() { return currentUser && currentUser.role === 'HOD'; }
 function isDeptUser() { return currentUser && ['HOD', 'DEPT_STAFF'].includes(currentUser.role); }
-function canViewReports() { return isOwner() || isAudit() || isHOD() || userHasPermission(currentUser, 'canReport'); }
-
-function advanceBusinessDayManually() {
-  if (!(isOwner() || isAudit()) || !state) return;
-  const cur = ensureActiveBusinessDate(state);
-  const parts = cur.split('-').map(Number);
-  const nextDt = new Date(parts[0], parts[1] - 1, parts[2] + 1);
-  const nextStr = `${nextDt.getFullYear()}-${String(nextDt.getMonth() + 1).padStart(2, '0')}-${String(nextDt.getDate()).padStart(2, '0')}`;
-  state.activeBusinessDate = nextStr;
-  saveState();
-  refreshAll();
-  showToast(`Day closed! Sealed ${cur} into Forever Reports and started fresh day: ${nextStr}`);
+function canAccessOfficialReports() {
+  return currentUser && (isOwner() || isAudit() || isHOD() || userHasPerm(currentUser, 'canViewReport'));
 }
-
-function updateMidnightTimerUI() {
-  const el = document.getElementById('sideMidnightCountdown');
-  if (!el) return;
-  const now = new Date();
-  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0);
-  const diffSec = Math.max(0, Math.floor((midnight - now) / 1000));
-  const hrs = String(Math.floor(diffSec / 3600)).padStart(2, '0');
-  const mins = String(Math.floor((diffSec % 3600) / 60)).padStart(2, '0');
-  const secs = String(diffSec % 60).padStart(2, '0');
-  el.textContent = `Fresh Day Rollover in ${hrs}:${mins}:${secs}`;
-}
-setInterval(updateMidnightTimerUI, 1000);
 
 function clearAllPageSearchFilters() {
   ['balSearchInput', 'recipeSearchInput', 'auditItemSearch', 'deptChecklistSearch', 'recipeChecklistSearch', 'reqItemInput', 'reqQtyInput', 'reqNoteInput'].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.value = '';
   });
-  const recDeptF = document.getElementById('recipeViewDeptFilter');
-  if (recDeptF) recDeptF.value = 'ALL';
   const hint = document.getElementById('reqStockHint');
   if (hint) hint.textContent = '';
-}
-
-// ==================== CHECKBOX PICKER FOR FILTERING MENUS / RECIPES PER DEPARTMENT ====================
-function renderDeptRecipeChecklist() {
-  const container = document.getElementById('deptRecipeChecklistContainer');
-  const targetDept = document.getElementById('recipeFilterDeptSel')?.value || '';
-  const search = (document.getElementById('recipeChecklistSearch')?.value || '').toUpperCase();
-  if (!container) return;
-
-  if (!targetDept) {
-    container.innerHTML = `<div style="padding:14px;font-size:12px;color:var(--text-muted);text-align:center;">Create a department first to pick its menus/recipes.</div>`;
-    return;
-  }
-
-  const filtered = state.recipes.filter(r =>
-    !search ||
-    r.name.toUpperCase().includes(search) ||
-    r.ingredients.some(i => i.item.toUpperCase().includes(search))
-  );
-
-  if (!filtered.length) {
-    container.innerHTML = `<div style="padding:14px;font-size:12px;color:var(--text-muted);text-align:center;">No general menus/recipes uploaded yet.</div>`;
-    return;
-  }
-
-  container.innerHTML = filtered.map(r => {
-    const assigned = Array.isArray(r.assignedDepts) ? r.assignedDepts : [];
-    const checked = assigned.includes(targetDept) || (!assigned.length && r.dept === targetDept);
-    return `
-      <label class="dept-check-item">
-        <span style="display:flex;align-items:center;gap:8px;">
-          <input type="checkbox" class="dept-recipe-chk" value="${r.id}" ${checked ? 'checked' : ''} />
-          <strong>${escapeHtml(r.name)}</strong>
-        </span>
-        <span style="font-size:11px;color:var(--text-muted);">${r.ingredients.length} ingr.</span>
-      </label>
-    `;
-  }).join('');
-}
-
-function toggleAllDeptRecipeChecklist(checkedState) {
-  document.querySelectorAll('.dept-recipe-chk').forEach(chk => {
-    chk.checked = checkedState;
-  });
-}
-
-function saveDeptRecipeChecklist() {
-  if (!(isOwner() || isAudit())) return;
-  const targetDept = document.getElementById('recipeFilterDeptSel')?.value || '';
-  if (!targetDept) {
-    showToast('Select a department first.');
-    return;
-  }
-
-  const checkedIds = new Set(
-    Array.from(document.querySelectorAll('.dept-recipe-chk:checked')).map(c => Number(c.value))
-  );
-
-  state.recipes.forEach(r => {
-    if (!Array.isArray(r.assignedDepts)) {
-      r.assignedDepts = r.dept ? [r.dept] : [];
-    }
-    const hasDept = r.assignedDepts.includes(targetDept);
-    if (checkedIds.has(r.id) && !hasDept) {
-      r.assignedDepts.push(targetDept);
-    } else if (!checkedIds.has(r.id) && hasDept) {
-      r.assignedDepts = r.assignedDepts.filter(d => d !== targetDept);
-    }
-  });
-
-  saveState();
-  populateDropdowns();
-  refreshAll();
-  showToast(`Saved ${checkedIds.size} menu/recipe filter(s) for ${targetDept}.`);
-}
-
-function populateDropdowns() {
-  const dl = document.getElementById('masterItemsDatalist');
-  if (dl) {
-    dl.innerHTML = state.items
-      .map(it => `<option value="${escapeHtml(it.name)}">${escapeHtml(it.unit)}</option>`)
-      .join('');
-  }
-
-  const uniqueDepts = [...new Set(state.departments.map(d => d.name))];
-
-  const reqDeptSel = document.getElementById('reqDeptSelect');
-  if (reqDeptSel) {
-    const prevDept = reqDeptSel.value;
-    reqDeptSel.innerHTML = uniqueDepts.length
-      ? uniqueDepts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('')
-      : `<option value="">No departments created yet</option>`;
-    if (isDeptUser() && uniqueDepts.includes(currentUser.dept)) {
-      reqDeptSel.value = currentUser.dept;
-      reqDeptSel.disabled = true;
-    } else {
-      reqDeptSel.disabled = false;
-      if (uniqueDepts.includes(prevDept)) reqDeptSel.value = prevDept;
-    }
-  }
-
-  const activeDeptForItems = isDeptUser() ? currentUser.dept : (reqDeptSel?.value || '');
-  const deptDl = document.getElementById('deptScopedItemsDatalist');
-  if (deptDl) {
-    const scopedItems = activeDeptForItems
-      ? state.items.filter(it => Array.isArray(it.deptNames) && it.deptNames.includes(activeDeptForItems))
-      : state.items;
-    deptDl.innerHTML = scopedItems
-      .map(it => `<option value="${escapeHtml(it.name)}">${escapeHtml(it.unit)}</option>`)
-      .join('');
-  }
-
-  const userDeptFilter = document.getElementById('userDeptFilter');
-  if (userDeptFilter) {
-    userDeptFilter.innerHTML = `<option value="ALL">All Departments</option>` + uniqueDepts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
-  }
-
-  ['outDeptInput', 'itUserDept', 'recipeDeptSelect', 'deptFilterTargetSel', 'recipeFilterDeptSel'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) {
-      const prev = el.value;
-      el.innerHTML = uniqueDepts.length
-        ? uniqueDepts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('')
-        : `<option value="">No departments created yet</option>`;
-      if (uniqueDepts.includes(prev)) el.value = prev;
-    }
-  });
-
-  const recViewFilter = document.getElementById('recipeViewDeptFilter');
-  if (recViewFilter) {
-    const prev = recViewFilter.value || 'ALL';
-    recViewFilter.innerHTML = `<option value="ALL">All Departments (General)</option>` +
-      uniqueDepts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
-    recViewFilter.value = (prev === 'ALL' || uniqueDepts.includes(prev)) ? prev : 'ALL';
-  }
-
-  const prodRecSel = document.getElementById('produceRecipeSelect');
-  if (prodRecSel) {
-    const activeDept = isDeptUser() ? currentUser.dept : (recViewFilter && recViewFilter.value !== 'ALL' ? recViewFilter.value : '');
-    const filteredRecs = activeDept
-      ? state.recipes.filter(r => r.dept === activeDept || (Array.isArray(r.assignedDepts) && r.assignedDepts.includes(activeDept)))
-      : state.recipes;
-    prodRecSel.innerHTML = filteredRecs.length
-      ? filteredRecs.map(r => `<option value="${r.id}">${escapeHtml(r.name)} (${escapeHtml(r.dept)})</option>`).join('')
-      : `<option value="">No recipes assigned/uploaded yet</option>`;
-  }
 }
 
 function renderPinDirectory() {
@@ -2720,16 +2796,16 @@ function logout() {
 const VIEW_HEADERS = {
   dashboard: ['Dashboard', 'Role-scoped stock visibility, requisitions & alerts'],
   balances: ['Balances Stock', 'Live store stock levels & low-stock alerts'],
-  requisitions: ['Requisitions & Store', 'Department requests & store rationed issuing'],
-  reports: ['Official Reports', 'Permanent Forever-Sealed Reports Archive (HOD = Dept | Owner & Audit = General)'],
-  recipes: ['Menu Recipes & Prep', 'Standardized dish portion grammage & prep deduction'],
+  requisitions: ['Requisitions & Store', 'Department requests & store issuing receipts'],
+  reports: ['Official Reports Archive', 'Immutable non-deletable HOD departmental & general restaurant reports'],
+  recipes: ['Menu Recipes & Prep', 'Standardized dish portion recipes & prep deduction'],
   stockin: ['Stock In (Purchases)', 'Record incoming supplier deliveries & purchases'],
   stockout: ['Stock Out (Direct)', 'Record direct store deductions & wastage'],
-  deptusers: ['Departments & Users', 'Create departments, pick department items & assign 4-digit staff PINs'],
-  menuupload: ['Catalog & Branding', 'Upload general master catalog items & measurement units'],
+  deptusers: ['Departments & Users', 'Create custom departments, filter department items & assign 4-digit PINs'],
+  menuupload: ['Catalog & Branding', 'Upload master catalog items & units'],
   auditledger: ['Audit & Backup', 'Physical count variance checks & JSON backup'],
-  creatorsupport: ['Creator Support Chat', 'Direct technical support, lost-PIN recovery & subscription renewal'],
-  creatorconsole: ['Creator Code & Keys', 'Primary Key dispatch, automated subscription countdown & lost-PIN reset']
+  creatorsupport: ['Creator Support Chat', 'Direct technical support & subscription renewal'],
+  creatorconsole: ['Creator Code & Keys', 'Primary Key issuance, automated subscription countdown & lost-PIN recovery']
 };
 
 function enterWorkspace() {
@@ -2737,6 +2813,12 @@ function enterWorkspace() {
   document.getElementById('appShell').classList.remove('hidden');
 
   const creatorMode = isCreator();
+  if (!creatorMode && state) {
+    checkTenantAutomatedSubscription(state);
+    ensureDailyFreshRollover(state);
+    saveState();
+  }
+
   document.getElementById('sideBizTitle').textContent = creatorMode ? 'Platform Creator' : state.bizName;
   document.getElementById('sideUserName').textContent = currentUser.name;
   document.getElementById('sideRolePill').textContent = currentUser.role;
@@ -2751,10 +2833,15 @@ function enterWorkspace() {
 
   document.querySelectorAll('.role-creator-only').forEach(el => el.classList.toggle('hidden', !creatorMode));
   document.querySelectorAll('.role-owner-only').forEach(el => el.classList.toggle('hidden', !isOwner()));
-  document.querySelectorAll('.role-reports-only').forEach(el => el.classList.toggle('hidden', !canViewReports()));
-  document.querySelectorAll('.role-store-owner').forEach(el => el.classList.toggle('hidden', !(isOwner() || isStoreManager() || userHasPermission(currentUser, 'canStockIn') || userHasPermission(currentUser, 'canStockOut'))));
+  document.querySelectorAll('.role-reports-only').forEach(el => el.classList.toggle('hidden', creatorMode || !canAccessOfficialReports()));
+  document.querySelectorAll('.role-store-owner').forEach(el => el.classList.toggle('hidden', !(isOwner() || isStoreManager() || userHasPerm(currentUser, 'canStockIn') || userHasPerm(currentUser, 'canStockOut'))));
   document.querySelectorAll('.role-admin-it-audit').forEach(el => el.classList.toggle('hidden', !(isOwner() || isIT() || isAudit())));
   document.querySelectorAll('.role-owner-audit').forEach(el => el.classList.toggle('hidden', !(isOwner() || isAudit())));
+
+  const navRepLabel = document.getElementById('navReportsLabel');
+  if (navRepLabel && !creatorMode) {
+    navRepLabel.textContent = isHOD() ? `📑 ${currentUser.dept} Report` : '📑 General & Dept Reports';
+  }
 
   const topActions = document.getElementById('topbarActions');
   if (topActions) topActions.classList.toggle('hidden', creatorMode);
@@ -2786,7 +2873,6 @@ function enterWorkspace() {
   if (creatorMode) {
     switchView('creatorconsole');
   } else {
-    populateRoleCreationSelect();
     populateDropdowns();
     resetRecipeBuilderRows();
     switchView('dashboard');
@@ -2797,7 +2883,10 @@ function switchView(view) {
   if (!VIEW_HEADERS[view]) return;
   if (isCreator() && view !== 'creatorconsole') view = 'creatorconsole';
   if (!isCreator() && view === 'creatorconsole') view = 'dashboard';
-  if (view === 'reports' && !canViewReports()) view = 'dashboard';
+  if (view === 'reports' && !canAccessOfficialReports()) {
+    showToast('Official Reports are restricted to Department HODs (own department), Internal Audit, and Restaurant Owner.');
+    view = 'dashboard';
+  }
 
   clearAllPageSearchFilters();
 
@@ -2815,6 +2904,27 @@ function switchView(view) {
   refreshAll();
 }
 
+function advanceBusinessDayManually() {
+  if (!(isOwner() || isAudit()) || !state) return;
+  const currentBizDate = state.activeBusinessDate || getTodayBusinessDateStr();
+  const baseDate = new Date(currentBizDate + 'T00:00:00');
+  baseDate.setDate(baseDate.getDate() + 1);
+  const nextDateStr = `${baseDate.getFullYear()}-${String(baseDate.getMonth() + 1).padStart(2, '0')}-${String(baseDate.getDate()).padStart(2, '0')}`;
+
+  if (!Array.isArray(state.closedDaysArchive)) state.closedDaysArchive = [];
+  if (!state.closedDaysArchive.some(d => d.date === currentBizDate)) {
+    state.closedDaysArchive.unshift({
+      date: currentBizDate,
+      sealedAt: new Date().toLocaleString(),
+      sealedBy: currentUser.name
+    });
+  }
+  state.activeBusinessDate = nextDateStr;
+  saveState();
+  refreshAll();
+  showToast(`Sealed ${currentBizDate} permanently and opened fresh business day ${nextDateStr}!`);
+}
+
 function updateRestaurantProfile(e) {
   e.preventDefault();
   if (!isOwner()) return;
@@ -2823,10 +2933,13 @@ function updateRestaurantProfile(e) {
   state.ownerName = document.getElementById('bizOwnerNameInput').value.trim();
   state.bizPhone = document.getElementById('bizPhoneInput').value.trim();
   state.bizEmail = document.getElementById('bizEmailInput').value.trim();
-  const ownerUsr = state.users.find(u => u.role === 'OWNER');
-  if (ownerUsr && state.ownerName) ownerUsr.name = state.ownerName;
+
+  const ownerUser = state.users.find(u => u.role === 'OWNER');
+  if (ownerUser && state.ownerName) ownerUser.name = state.ownerName;
+
   saveState();
   document.getElementById('sideBizTitle').textContent = state.bizName;
+  document.getElementById('sideUserName').textContent = currentUser.name;
   refreshAll();
   showToast('Restaurant profile, address & ownership updated.');
 }
@@ -2834,39 +2947,39 @@ function updateRestaurantProfile(e) {
 function handleOwnerChangeOwnPin(e) {
   e.preventDefault();
   if (!isOwner()) return;
-  const oldPin = document.getElementById('ownerOldPinInput').value.replace(/\D/g, '').trim();
-  const newPin = document.getElementById('ownerNewPinInput').value.replace(/\D/g, '').trim();
-  const confirmPin = document.getElementById('ownerConfirmPinInput').value.replace(/\D/g, '').trim();
+  const oldPin = document.getElementById('ownerOldPinInput').value.trim();
+  const newPin = document.getElementById('ownerNewPinInput').value.trim();
+  const confirmPin = document.getElementById('ownerConfirmPinInput').value.trim();
 
-  const ownerUsr = state.users.find(u => u.role === 'OWNER');
-  if (!ownerUsr || ownerUsr.pin !== oldPin) {
+  const ownerUser = state.users.find(u => u.role === 'OWNER');
+  if (!ownerUser || ownerUser.pin !== oldPin) {
     showToast('Current 4-digit Owner PIN is incorrect.');
     return;
   }
-  if (newPin.length !== 4 || newPin === CREATOR_PIN) {
-    showToast('New Owner PIN must be 4 digits.');
+  if (!isValidFourDigitPin(newPin) || newPin === CREATOR_PIN) {
+    showToast('New PIN must be 4 numeric digits (cannot be 0000).');
     return;
   }
   if (newPin !== confirmPin) {
     showToast('New PIN and confirmation PIN do not match.');
     return;
   }
-  if (state.users.some(u => u.id !== ownerUsr.id && u.pin === newPin)) {
-    showToast('That 4-digit PIN is already assigned to another staff member.');
+  if (state.users.some(u => u.id !== ownerUser.id && u.pin === newPin)) {
+    showToast('That 4-digit PIN is already used by a staff member.');
     return;
   }
 
-  ownerUsr.pin = newPin;
+  ownerUser.pin = newPin;
+  currentUser.pin = newPin;
   saveState();
   e.target.reset();
-  refreshAll();
-  showToast('Owner Master PIN updated successfully! All restaurant data preserved.');
+  showToast('Owner Master PIN updated successfully!');
 }
 
 function printOfficialReport() {
   document.getElementById('printBizName').textContent = state.bizName.toUpperCase();
   document.getElementById('printBizAddress').textContent = state.bizAddress || '';
-  document.getElementById('printBizContact').textContent = `Tel: ${state.bizPhone || '—'} · Primary Key: ${state.primaryKey}`;
+  document.getElementById('printBizContact').textContent = `Tel: ${state.bizPhone || '—'} · Email: ${state.bizEmail || '—'} · Key: ${state.primaryKey}`;
   document.getElementById('printReportMeta').textContent = `${document.getElementById('viewTitle').textContent} · Printed ${new Date().toLocaleString()} by ${currentUser.name}`;
   window.print();
 }
@@ -2913,38 +3026,14 @@ function computeStockLedger() {
   });
 }
 
-function populateRoleCreationSelect() {
-  const roleSel = document.getElementById('itUserRole');
-  if (!roleSel) return;
-  if (isOwner()) {
-    roleSel.innerHTML = `
-      <option value="AUDIT">AUDIT (Internal Auditor)</option>
-      <option value="IT_ADMIN">IT_ADMIN (IT Manager)</option>
-      <option value="STORE_MANAGER">STORE_MANAGER</option>
-      <option value="HOD">HOD (Department Head)</option>
-      <option value="DEPT_STAFF">DEPT_STAFF</option>
-    `;
-  } else if (isIT()) {
-    roleSel.innerHTML = `
-      <option value="STORE_MANAGER">STORE_MANAGER</option>
-      <option value="HOD">HOD (Department Head)</option>
-      <option value="DEPT_STAFF">DEPT_STAFF</option>
-    `;
-  } else if (isAudit()) {
-    roleSel.innerHTML = `
-      <option value="HOD">HOD (Department Head)</option>
-      <option value="DEPT_STAFF">DEPT_STAFF</option>
-    `;
+function getAllowedItemsForDept(deptName) {
+  if (!deptName || deptName === 'All') return state.items;
+  const deptObj = state.departments.find(d => d.name.toUpperCase() === deptName.toUpperCase());
+  if (!deptObj || !Array.isArray(deptObj.allowedItems) || deptObj.allowedItems.length === 0) {
+    return [];
   }
-  toggleUserDeptField();
-}
-
-function toggleUserDeptField() {
-  const roleSel = document.getElementById('itUserRole');
-  const deptGrp = document.getElementById('itUserDeptGroup');
-  if (!roleSel || !deptGrp) return;
-  const hideDept = ['AUDIT', 'IT_ADMIN', 'STORE_MANAGER'].includes(roleSel.value);
-  deptGrp.classList.toggle('hidden', hideDept);
+  const allowedSet = new Set(deptObj.allowedItems.map(n => n.toUpperCase()));
+  return state.items.filter(it => allowedSet.has(it.name.toUpperCase()));
 }
 
 function populateDropdowns() {
@@ -2959,26 +3048,23 @@ function populateDropdowns() {
 
   const reqDeptSel = document.getElementById('reqDeptSelect');
   if (reqDeptSel) {
-    const prevDept = reqDeptSel.value;
+    const prevVal = reqDeptSel.value;
     reqDeptSel.innerHTML = uniqueDepts.length
       ? uniqueDepts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('')
-      : `<option value="">No departments created yet</option>`;
+      : `<option value="">No departments created yet (Audit/Owner must create)</option>`;
     if (isDeptUser() && uniqueDepts.includes(currentUser.dept)) {
       reqDeptSel.value = currentUser.dept;
       reqDeptSel.disabled = true;
     } else {
       reqDeptSel.disabled = false;
-      if (uniqueDepts.includes(prevDept)) reqDeptSel.value = prevDept;
+      if (prevVal && uniqueDepts.includes(prevVal)) reqDeptSel.value = prevVal;
     }
   }
 
-  // Scope items strictly to the selected or logged-in department
-  const activeDeptForItems = isDeptUser() ? currentUser.dept : (reqDeptSel?.value || '');
+  const activeReqDept = isDeptUser() ? currentUser.dept : (reqDeptSel?.value || '');
   const deptDl = document.getElementById('deptScopedItemsDatalist');
   if (deptDl) {
-    const scopedItems = activeDeptForItems
-      ? state.items.filter(it => Array.isArray(it.deptNames) && it.deptNames.includes(activeDeptForItems))
-      : state.items;
+    const scopedItems = getAllowedItemsForDept(activeReqDept);
     deptDl.innerHTML = scopedItems
       .map(it => `<option value="${escapeHtml(it.name)}">${escapeHtml(it.unit)}</option>`)
       .join('');
@@ -2989,16 +3075,57 @@ function populateDropdowns() {
     userDeptFilter.innerHTML = `<option value="ALL">All Departments</option>` + uniqueDepts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
   }
 
-  ['outDeptInput', 'itUserDept', 'recipeDeptSelect', 'deptFilterTargetSel'].forEach(id => {
+  ['outDeptInput', 'itUserDept', 'recipeDeptSelect', 'deptFilterTargetSel', 'recipeFilterDeptSel'].forEach(id => {
     const el = document.getElementById(id);
     if (el) {
       const prev = el.value;
       el.innerHTML = uniqueDepts.length
         ? uniqueDepts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('')
-        : `<option value="">No departments created yet</option>`;
-      if (uniqueDepts.includes(prev)) el.value = prev;
+        : `<option value="">Create a department first</option>`;
+      if (prev && uniqueDepts.includes(prev)) el.value = prev;
     }
   });
+
+  const recViewFilter = document.getElementById('recipeViewDeptFilter');
+  if (recViewFilter) {
+    const prev = recViewFilter.value;
+    recViewFilter.innerHTML = `<option value="ALL">All Menus / Recipes</option>` +
+      uniqueDepts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+    if (prev && (prev === 'ALL' || uniqueDepts.includes(prev))) {
+      recViewFilter.value = prev;
+    } else if (isDeptUser() && uniqueDepts.includes(currentUser.dept)) {
+      recViewFilter.value = currentUser.dept;
+    }
+  }
+
+  const roleSel = document.getElementById('itUserRole');
+  if (roleSel) {
+    const prevRole = roleSel.value;
+    if (isOwner()) {
+      roleSel.innerHTML = `
+        <option value="AUDIT">AUDIT (Internal Auditor — Creates Depts & Items)</option>
+        <option value="IT_ADMIN">IT_ADMIN (IT Officer — Staff PIN Provisioning)</option>
+        <option value="STORE_MANAGER">STORE_MANAGER (Store Control)</option>
+        <option value="HOD">HOD (Department Head)</option>
+        <option value="DEPT_STAFF">DEPT_STAFF (Department Staff)</option>
+      `;
+    } else if (isAudit()) {
+      roleSel.innerHTML = `
+        <option value="IT_ADMIN">IT_ADMIN (IT Officer)</option>
+        <option value="STORE_MANAGER">STORE_MANAGER (Store Control)</option>
+        <option value="HOD">HOD (Department Head)</option>
+        <option value="DEPT_STAFF">DEPT_STAFF (Department Staff)</option>
+      `;
+    } else {
+      roleSel.innerHTML = `
+        <option value="STORE_MANAGER">STORE_MANAGER (Store Control)</option>
+        <option value="HOD">HOD (Department Head)</option>
+        <option value="DEPT_STAFF">DEPT_STAFF (Department Staff)</option>
+      `;
+    }
+    if (prevRole) roleSel.value = prevRole;
+    toggleUserDeptField();
+  }
 
   const prodRecSel = document.getElementById('produceRecipeSelect');
   if (prodRecSel) {
@@ -3006,77 +3133,162 @@ function populateDropdowns() {
       ? state.recipes.map(r => `<option value="${r.id}">${escapeHtml(r.name)} (${escapeHtml(r.dept)})</option>`).join('')
       : `<option value="">No recipes uploaded yet</option>`;
   }
+
+  renderDeptItemChecklist();
+  renderDeptRecipeChecklist();
 }
 
-// ==================== CHECKBOX SELECTION BOX FOR DEPARTMENT ITEM FILTERING ====================
+function toggleUserDeptField() {
+  const role = document.getElementById('itUserRole')?.value;
+  const grp = document.getElementById('itUserDeptGroup');
+  if (!grp) return;
+  grp.classList.toggle('hidden', ['AUDIT', 'IT_ADMIN'].includes(role));
+}
+
+// ==================== DEPARTMENT ITEM CHECKBOX FILTERING ====================
 function loadDeptItemChecklist() {
+  document.getElementById('deptChecklistSearch').value = '';
   renderDeptItemChecklist();
 }
 
 function renderDeptItemChecklist() {
   const container = document.getElementById('deptChecklistContainer');
-  const targetDept = document.getElementById('deptFilterTargetSel')?.value || '';
-  const search = (document.getElementById('deptChecklistSearch')?.value || '').toUpperCase();
+  const deptName = document.getElementById('deptFilterTargetSel')?.value;
   if (!container) return;
 
-  if (!targetDept) {
-    container.innerHTML = `<div style="padding:14px;font-size:12px;color:var(--text-muted);text-align:center;">Create a department first to pick its items.</div>`;
+  if (!deptName || state.departments.length === 0) {
+    container.innerHTML = `<div style="padding:14px;font-size:12px;color:var(--text-muted);text-align:center;">Create a department above first, then pick its allowed items here.</div>`;
+    return;
+  }
+  if (state.items.length === 0) {
+    container.innerHTML = `<div style="padding:14px;font-size:12px;color:var(--text-muted);text-align:center;">Upload general items in Catalog &amp; Branding first.</div>`;
     return;
   }
 
-  const filtered = state.items.filter(it => !search || it.name.toUpperCase().includes(search));
-  if (!filtered.length) {
-    container.innerHTML = `<div style="padding:14px;font-size:12px;color:var(--text-muted);text-align:center;">No general catalog items uploaded yet.</div>`;
-    return;
-  }
+  const deptObj = state.departments.find(d => d.name === deptName);
+  const selectedSet = new Set((deptObj?.allowedItems || []).map(x => x.toUpperCase()));
+  const q = (document.getElementById('deptChecklistSearch')?.value || '').toUpperCase();
 
+  const filtered = state.items.filter(it => !q || it.name.toUpperCase().includes(q));
   container.innerHTML = filtered.map(it => {
-    const checked = Array.isArray(it.deptNames) && it.deptNames.includes(targetDept);
+    const checked = selectedSet.has(it.name.toUpperCase()) ? 'checked' : '';
     return `
       <label class="dept-check-item">
-        <span style="display:flex;align-items:center;gap:8px;">
-          <input type="checkbox" class="dept-item-chk" value="${it.id}" ${checked ? 'checked' : ''} />
-          <strong>${escapeHtml(it.name)}</strong>
-        </span>
-        <code>${escapeHtml(it.unit)}</code>
+        <span><input type="checkbox" class="dept-item-chk" value="${escapeHtml(it.name)}" ${checked} style="margin-right:8px;" /> <strong>${escapeHtml(it.name)}</strong></span>
+        <code style="font-size:11px;color:var(--text-muted);">${escapeHtml(it.unit)}</code>
       </label>
     `;
   }).join('');
 }
 
-function toggleAllDeptChecklist(checkedState) {
+function toggleAllDeptChecklist(stateBool) {
   document.querySelectorAll('.dept-item-chk').forEach(chk => {
-    chk.checked = checkedState;
+    chk.checked = stateBool;
   });
 }
 
 function saveDeptItemChecklist() {
   if (!(isOwner() || isAudit())) return;
-  const targetDept = document.getElementById('deptFilterTargetSel')?.value || '';
-  if (!targetDept) {
-    showToast('Select a department first.');
-    return;
-  }
-  const checkedIds = new Set(
-    Array.from(document.querySelectorAll('.dept-item-chk:checked')).map(c => Number(c.value))
-  );
+  const deptName = document.getElementById('deptFilterTargetSel')?.value;
+  const deptObj = state.departments.find(d => d.name === deptName);
+  if (!deptObj) return;
 
-  state.items.forEach(it => {
-    if (!Array.isArray(it.deptNames)) it.deptNames = [];
-    const hasDept = it.deptNames.includes(targetDept);
-    if (checkedIds.has(it.id) && !hasDept) {
-      it.deptNames.push(targetDept);
-    } else if (!checkedIds.has(it.id) && hasDept) {
-      it.deptNames = it.deptNames.filter(d => d !== targetDept);
-    }
+  const currentMap = new Set((deptObj.allowedItems || []).map(x => x.toUpperCase()));
+  document.querySelectorAll('.dept-item-chk').forEach(chk => {
+    const val = chk.value.toUpperCase();
+    if (chk.checked) currentMap.add(val);
+    else currentMap.delete(val);
   });
+
+  deptObj.allowedItems = state.items
+    .filter(it => currentMap.has(it.name.toUpperCase()))
+    .map(it => it.name);
 
   saveState();
   populateDropdowns();
   refreshAll();
-  showToast(`Saved ${checkedIds.size} filtered item(s) for ${targetDept}.`);
+  showToast(`Saved ${deptObj.allowedItems.length} filtered item(s) for ${deptObj.name}.`);
 }
 
+// ==================== DEPARTMENT MENU / RECIPE CHECKBOX FILTERING ====================
+function getAllowedRecipesForDept(deptName) {
+  if (!deptName || deptName === 'ALL' || deptName === 'All') return state.recipes;
+  return state.recipes.filter(r => {
+    const deptObj = state.departments.find(d => d.name.toUpperCase() === deptName.toUpperCase());
+    const hasExplicitChecklist = deptObj && Array.isArray(deptObj.allowedRecipes) && deptObj.allowedRecipes.length > 0;
+    if (hasExplicitChecklist) {
+      return deptObj.allowedRecipes.some(name => name.toUpperCase() === r.name.toUpperCase());
+    }
+    return (r.dept || '').toUpperCase() === deptName.toUpperCase();
+  });
+}
+
+function renderDeptRecipeChecklist() {
+  const container = document.getElementById('deptRecipeChecklistContainer');
+  const deptName = document.getElementById('recipeFilterDeptSel')?.value;
+  if (!container) return;
+
+  if (!deptName || state.departments.length === 0) {
+    container.innerHTML = `<div style="padding:14px;font-size:12px;color:var(--text-muted);text-align:center;">Create a department first, then pick its menus/recipes here.</div>`;
+    return;
+  }
+  if (state.recipes.length === 0) {
+    container.innerHTML = `<div style="padding:14px;font-size:12px;color:var(--text-muted);text-align:center;">Upload general recipes/menus above first.</div>`;
+    return;
+  }
+
+  const deptObj = state.departments.find(d => d.name === deptName);
+  const explicitList = Array.isArray(deptObj?.allowedRecipes) ? deptObj.allowedRecipes : [];
+  const selectedSet = new Set(explicitList.map(x => x.toUpperCase()));
+  const q = (document.getElementById('recipeChecklistSearch')?.value || '').toUpperCase();
+
+  const filtered = state.recipes.filter(r =>
+    !q ||
+    r.name.toUpperCase().includes(q) ||
+    r.ingredients.some(i => i.item.toUpperCase().includes(q))
+  );
+
+  container.innerHTML = filtered.map(r => {
+    const isChecked = selectedSet.has(r.name.toUpperCase()) || (explicitList.length === 0 && (r.dept || '').toUpperCase() === deptName.toUpperCase());
+    return `
+      <label class="dept-check-item">
+        <span><input type="checkbox" class="dept-recipe-chk" value="${escapeHtml(r.name)}" ${isChecked ? 'checked' : ''} style="margin-right:8px;" /> <strong>${escapeHtml(r.name)}</strong></span>
+        <span class="pill pill-purple" style="font-size:10px;">${r.ingredients.length} ing</span>
+      </label>
+    `;
+  }).join('');
+}
+
+function toggleAllDeptRecipeChecklist(stateBool) {
+  document.querySelectorAll('.dept-recipe-chk').forEach(chk => {
+    chk.checked = stateBool;
+  });
+}
+
+function saveDeptRecipeChecklist() {
+  if (!(isOwner() || isAudit())) return;
+  const deptName = document.getElementById('recipeFilterDeptSel')?.value;
+  const deptObj = state.departments.find(d => d.name === deptName);
+  if (!deptObj) return;
+
+  const currentMap = new Set((deptObj.allowedRecipes || []).map(x => x.toUpperCase()));
+  document.querySelectorAll('.dept-recipe-chk').forEach(chk => {
+    const val = chk.value.toUpperCase();
+    if (chk.checked) currentMap.add(val);
+    else currentMap.delete(val);
+  });
+
+  deptObj.allowedRecipes = state.recipes
+    .filter(r => currentMap.has(r.name.toUpperCase()))
+    .map(r => r.name);
+
+  saveState();
+  populateDropdowns();
+  refreshAll();
+  showToast(`Saved ${deptObj.allowedRecipes.length} filtered menu/recipe(s) for ${deptObj.name}.`);
+}
+
+// ==================== RECIPES ====================
 function resetRecipeBuilderRows() {
   const container = document.getElementById('recipeIngredientRows');
   if (!container) return;
@@ -3104,7 +3316,7 @@ function handleCreateRecipe(e) {
     return;
   }
   const dishName = document.getElementById('recipeNameInput').value.trim();
-  const dept = document.getElementById('recipeDeptSelect').value || 'Kitchen';
+  const dept = document.getElementById('recipeDeptSelect').value || 'General Menu';
   const rows = document.querySelectorAll('#recipeIngredientRows .recipe-ing-row');
 
   const ingredients = [];
@@ -3162,7 +3374,7 @@ function handleBulkRecipeUpload(e) {
     if (parts.length < 4) return;
     if (idx === 0 && parts[0].toUpperCase().includes('DISH')) return;
     const dishName = parts[0];
-    const dept = parts[1] || 'Kitchen';
+    const dept = parts[1] || 'General Menu';
     const ingRaw = parts[2];
     const qty = parseFloat(parts[3]);
     if (!dishName || !ingRaw || isNaN(qty) || qty <= 0) return;
@@ -3204,8 +3416,8 @@ function deleteRecipe(id) {
 
 function handleProduceRecipe(e) {
   e.preventDefault();
-  if (!(isOwner() || isStoreManager() || userHasPermission(currentUser, 'canStockOut'))) {
-    showToast('You do not have permission to deduct recipe production stock.');
+  if (!(isOwner() || isStoreManager())) {
+    showToast('Only Store Manager or Owner can deduct recipe production stock.');
     return;
   }
   const recId = Number(document.getElementById('produceRecipeSelect').value);
@@ -3216,13 +3428,12 @@ function handleProduceRecipe(e) {
     return;
   }
 
-  const activeDate = ensureActiveBusinessDate(state);
-  const nowStr = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const nowStr = new Date().toLocaleString();
+  const bizDate = state.activeBusinessDate || getTodayBusinessDateStr();
   recipe.ingredients.forEach((ing, idx) => {
     const totalUsed = Number((ing.qtyPerPortion * portions).toFixed(3));
     state.transactions.unshift({
       id: Date.now() + idx,
-      bizDate: activeDate,
       type: 'OUT',
       item: ing.item,
       unit: ing.unit,
@@ -3230,7 +3441,8 @@ function handleProduceRecipe(e) {
       dept: recipe.dept,
       note: `Recipe Prep: ${portions}x ${recipe.name}`,
       user: currentUser.name,
-      date: `${activeDate} ${nowStr}`
+      bizDate,
+      date: nowStr
     });
   });
 
@@ -3245,58 +3457,58 @@ function handleProduceRecipe(e) {
 function previewReqStock() {
   const val = document.getElementById('reqItemInput').value.trim().toUpperCase();
   const hint = document.getElementById('reqStockHint');
+  const deptName = isDeptUser() ? currentUser.dept : document.getElementById('reqDeptSelect')?.value;
   if (!val) {
     hint.textContent = '';
+    return;
+  }
+  const allowed = getAllowedItemsForDept(deptName);
+  const inDept = allowed.some(x => x.name.toUpperCase() === val);
+  if (!inDept) {
+    hint.textContent = `⚠️ "${val}" is not filtered for ${deptName || 'this department'}. Ask Audit to check it in Department Filter.`;
     return;
   }
   const found = computeStockLedger().find(x => x.name.toUpperCase() === val);
   hint.textContent = found
     ? `Available in Store: ${found.stock} ${found.unit}`
-    : 'Item not in department catalog — ask Audit/Owner to assign it.';
+    : 'Item not in catalog yet.';
 }
 
 function submitRequisition(e) {
   e.preventDefault();
-  if (!userHasPermission(currentUser, 'canReq')) {
-    showToast('You do not have permission to submit stock requisitions.');
+  if (!userHasPerm(currentUser, 'canReq')) {
+    showToast('You do not have Audit-assigned permission to submit requisitions.');
     return;
   }
 
   const dept = isDeptUser() ? currentUser.dept : document.getElementById('reqDeptSelect').value;
-  if (!dept) {
-    showToast('No department selected. Audit/Owner must create departments first.');
-    return;
-  }
-
   const rawItem = document.getElementById('reqItemInput').value.trim();
   const reqQty = parseFloat(document.getElementById('reqQtyInput').value);
   const note = document.getElementById('reqNoteInput').value.trim();
 
+  if (!dept) {
+    showToast('No department selected. Audit/Owner must create departments first.');
+    return;
+  }
   if (!rawItem || isNaN(reqQty) || reqQty <= 0) {
     logTenantError('Requisitions', 'Attempted submission with invalid item or non-positive quantity.');
     showToast('Enter a valid item and positive quantity.');
     return;
   }
 
-  const existing = state.items.find(i => i.name.toUpperCase() === rawItem.toUpperCase());
+  const allowedForDept = getAllowedItemsForDept(dept);
+  const existing = allowedForDept.find(i => i.name.toUpperCase() === rawItem.toUpperCase());
   if (!existing) {
-    logTenantError('Requisitions', `Requested uncataloged item "${rawItem}" by ${currentUser.name}.`);
-    showToast('Please select a valid item from your department catalog.');
+    logTenantError('Requisitions', `Item "${rawItem}" blocked for department "${dept}" (not in department checkbox filter).`);
+    showToast(`"${rawItem}" is not assigned to ${dept}. Ask Audit to enable it for ${dept}.`);
     return;
   }
 
-  if (Array.isArray(existing.deptNames) && existing.deptNames.length > 0 && !existing.deptNames.includes(dept)) {
-    showToast(`"${existing.name}" is not assigned to ${dept}.`);
-    return;
-  }
-
-  const activeDate = ensureActiveBusinessDate(state);
-  const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
+  const bizDate = state.activeBusinessDate || getTodayBusinessDateStr();
   state.requisitions.unshift({
     id: Date.now(),
-    bizDate: activeDate,
-    date: `${activeDate} ${nowTime}`,
+    bizDate,
+    date: new Date().toLocaleString(),
     dept,
     item: existing.name,
     unit: existing.unit,
@@ -3317,12 +3529,12 @@ function submitRequisition(e) {
 }
 
 function canApproveRequisitions() {
-  return currentUser && (isOwner() || isStoreManager() || userHasPermission(currentUser, 'canIssue'));
+  return currentUser && (isOwner() || isStoreManager() || userHasPerm(currentUser, 'canIssue'));
 }
 
 function approveRequisition(reqId) {
   if (!canApproveRequisitions()) {
-    showToast('Only Store Manager or permitted staff can approve & issue store stock.');
+    showToast('Only Store Manager, Owner, or Audit-authorized issuer can approve & issue store stock.');
     return;
   }
   const req = state.requisitions.find(x => x.id === reqId);
@@ -3335,16 +3547,13 @@ function approveRequisition(reqId) {
     return;
   }
 
-  const activeDate = ensureActiveBusinessDate(state);
-  const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
   req.approvedQty = approvedVal;
   req.status = 'APPROVED';
   req.approvedBy = currentUser.name;
 
+  const bizDate = state.activeBusinessDate || getTodayBusinessDateStr();
   state.transactions.unshift({
     id: Date.now(),
-    bizDate: activeDate,
     type: 'OUT',
     item: req.item,
     unit: req.unit,
@@ -3352,7 +3561,8 @@ function approveRequisition(reqId) {
     dept: req.dept,
     note: `Issued to ${req.dept} (Req #${String(req.id).slice(-4)}) by ${currentUser.name}`,
     user: req.requestedBy,
-    date: `${activeDate} ${nowTime}`
+    bizDate,
+    date: new Date().toLocaleString()
   });
 
   saveState();
@@ -3362,7 +3572,7 @@ function approveRequisition(reqId) {
 
 function rejectRequisition(reqId) {
   if (!canApproveRequisitions()) {
-    showToast('Only Store Manager or permitted staff can reject requisitions.');
+    showToast('Only Store Manager or Owner can reject requisitions.');
     return;
   }
   const req = state.requisitions.find(x => x.id === reqId);
@@ -3377,18 +3587,18 @@ function rejectRequisition(reqId) {
 
 function submitDirectStock(e, type) {
   e.preventDefault();
-  const allowed = type === 'IN'
-    ? (isOwner() || isStoreManager() || userHasPermission(currentUser, 'canStockIn'))
-    : (isOwner() || isStoreManager() || userHasPermission(currentUser, 'canStockOut'));
-  if (!allowed) {
-    showToast(`You do not have permission to post ${type === 'IN' ? 'Stock In' : 'Stock Out'}.`);
+  const hasAccess = type === 'IN'
+    ? (isOwner() || isStoreManager() || userHasPerm(currentUser, 'canStockIn'))
+    : (isOwner() || isStoreManager() || userHasPerm(currentUser, 'canStockOut'));
+  if (!hasAccess) {
+    showToast('You do not have Audit-assigned permission to post this stock movement.');
     return;
   }
 
   const rawItem = document.getElementById(type === 'IN' ? 'inItemInput' : 'outItemInput').value.trim();
   const qty = parseFloat(document.getElementById(type === 'IN' ? 'inQtyInput' : 'outQtyInput').value);
   const note = document.getElementById(type === 'IN' ? 'inNoteInput' : 'outNoteInput').value.trim();
-  const dept = type === 'OUT' ? (document.getElementById('outDeptInput').value || 'General Store') : 'General Store';
+  const dept = type === 'OUT' ? (document.getElementById('outDeptInput').value || 'General Store') : 'Central Store';
 
   if (!rawItem || isNaN(qty) || qty <= 0) {
     logTenantError('StockLedger', `Invalid ${type} entry for item "${rawItem}"`);
@@ -3403,12 +3613,9 @@ function submitDirectStock(e, type) {
     return;
   }
 
-  const activeDate = ensureActiveBusinessDate(state);
-  const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-
+  const bizDate = state.activeBusinessDate || getTodayBusinessDateStr();
   state.transactions.unshift({
     id: Date.now(),
-    bizDate: activeDate,
     type,
     item: existing.name,
     unit: existing.unit,
@@ -3416,7 +3623,8 @@ function submitDirectStock(e, type) {
     dept,
     note,
     user: currentUser.name,
-    date: `${activeDate} ${nowTime}`
+    bizDate,
+    date: new Date().toLocaleString()
   });
 
   saveState();
@@ -3425,7 +3633,7 @@ function submitDirectStock(e, type) {
   showToast(`${type === 'IN' ? 'Stock In' : 'Stock Out'} recorded: ${qty} ${existing.unit} of ${existing.name}.`);
 }
 
-// ==================== DEPARTMENTS & USERS ====================
+// ==================== DEPARTMENTS & 4-DIGIT USER PROVISIONING ====================
 function handleCreateDepartment(e) {
   e.preventDefault();
   if (!(isOwner() || isAudit())) {
@@ -3442,26 +3650,21 @@ function handleCreateDepartment(e) {
     return;
   }
 
-  state.departments.push({ id: Date.now(), name, type, desc });
+  state.departments.push({ id: Date.now(), name, type, desc, allowedItems: [], allowedRecipes: [] });
   saveState();
   e.target.reset();
   populateDropdowns();
   refreshAll();
-  showToast(`Department "${name}" created.`);
+  showToast(`Department "${name}" created. Now pick its items in Step 2.`);
 }
 
 function deleteDepartment(id) {
   if (!(isOwner() || isAudit())) {
-    showToast('Only Internal Audit or Restaurant Owner can remove departments.');
+    showToast('Only Internal Audit or Restaurant Owner can delete departments.');
     return;
   }
   const dept = state.departments.find(d => d.id === id);
   if (!dept) return;
-  state.items.forEach(it => {
-    if (Array.isArray(it.deptNames)) {
-      it.deptNames = it.deptNames.filter(d => d !== dept.name);
-    }
-  });
   state.departments = state.departments.filter(d => d.id !== id);
   saveState();
   populateDropdowns();
@@ -3472,41 +3675,36 @@ function deleteDepartment(id) {
 function handleCreateDeptUser(e) {
   e.preventDefault();
   if (!(isOwner() || isIT() || isAudit())) {
-    showToast('Access denied: Only Owner, IT Manager, or Audit can create staff PINs.');
+    showToast('Access denied: Only Owner, IT, or Audit can create staff PINs.');
     return;
   }
   const role = document.getElementById('itUserRole').value;
-  if (isIT() && ['AUDIT', 'OWNER', 'IT_ADMIN'].includes(role)) {
-    showToast('IT Manager cannot create Audit or Owner accounts.');
-    return;
-  }
-  const dept = document.getElementById('itUserDept').value;
+  const dept = ['AUDIT', 'IT_ADMIN'].includes(role) ? 'All' : document.getElementById('itUserDept').value;
   const name = document.getElementById('itUserName').value.trim();
-  const pin = document.getElementById('itUserPin').value.replace(/\D/g, '').trim();
+  const pin = document.getElementById('itUserPin').value.trim();
 
-  if (!name || pin.length !== 4) {
-    showToast('Enter staff full name and a 4-digit PIN.');
+  if (!['AUDIT', 'IT_ADMIN'].includes(role) && !dept) {
+    showToast('Audit/Owner must create a department first before assigning department staff.');
     return;
   }
-  if (pin === CREATOR_PIN) {
-    showToast('PIN 0000 is reserved for the Software Creator.');
+  if (isIT() && ['OWNER', 'AUDIT', 'IT_ADMIN'].includes(role)) {
+    showToast('IT Officer can only assign Store Manager, HOD, and Dept Staff PINs.');
+    return;
+  }
+  if (!name || !isValidFourDigitPin(pin) || pin === CREATOR_PIN) {
+    showToast('Staff PIN must be 4 numeric digits (cannot be 0000).');
     return;
   }
   if (state.users.some(u => u.pin === pin)) {
     showToast('That 4-digit PIN is already assigned to another user.');
     return;
   }
-  if (['HOD', 'DEPT_STAFF'].includes(role) && !dept) {
-    showToast('Audit must create a department before assigning department staff.');
-    return;
-  }
 
-  const assignedDept = ['AUDIT', 'IT_ADMIN', 'STORE_MANAGER'].includes(role) ? 'All' : (dept || 'General');
   state.users.push({
     id: Date.now(),
     name,
     role,
-    dept: assignedDept,
+    dept,
     pin,
     permissions: getDefaultPermissionsForRole(role)
   });
@@ -3514,7 +3712,7 @@ function handleCreateDeptUser(e) {
   e.target.reset();
   populateDropdowns();
   refreshAll();
-  showToast(`Created ${role} "${name}" with PIN ${pin}.`);
+  showToast(`Created ${role} "${name}" with 4-digit PIN ${pin}.`);
 }
 
 function toggleUserPermission(userId, permKey) {
@@ -3532,13 +3730,17 @@ function toggleUserPermission(userId, permKey) {
 }
 
 function removeUserAccount(id) {
-  if (!(isOwner() || isIT())) {
-    showToast('Only Owner or IT Manager can revoke user access.');
+  if (!(isOwner() || isIT() || isAudit())) {
+    showToast('Access denied.');
     return;
   }
   const target = state.users.find(u => u.id === id);
   if (!target || target.role === 'OWNER') {
     showToast('Primary Owner account cannot be revoked.');
+    return;
+  }
+  if (isIT() && ['AUDIT', 'IT_ADMIN'].includes(target.role)) {
+    showToast('IT Officer cannot revoke Audit or IT accounts.');
     return;
   }
   state.users = state.users.filter(u => u.id !== id);
@@ -3548,14 +3750,6 @@ function removeUserAccount(id) {
 }
 
 // ==================== CATALOG UPLOAD & AUDIT ====================
-function inferUnitFromItemName(name) {
-  const u = name.toUpperCase();
-  if (/\b(SPOON|FORK|KNIFE|PLATE|CUP|BOWL|NAPKIN|TISSUE|STRAW|TOOTHPICK|CONTAINER|FOIL)\b/.test(u)) return 'pcs';
-  if (/\b(DRINK|SODA|COKE|FANTA|SPRITE|MALT|BEER|WATER|JUICE|PACK|CRATE|CARTON)\b/.test(u)) return 'packs';
-  if (/\b(OIL|MILK|VINEGAR|SAUCE|SYRUP|WINE|SPIRIT|BOTTLE|LITER)\b/.test(u)) return 'liters / bottles';
-  return 'kg';
-}
-
 function processBulkLines(text) {
   if (!(isOwner() || isAudit())) {
     showToast('Only Owner or Audit can upload catalog items.');
@@ -3564,7 +3758,6 @@ function processBulkLines(text) {
   const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   let added = 0;
   let updated = 0;
-  const seenInBatch = new Set();
 
   lines.forEach((line, index) => {
     const parts = line.split(',').map(p => p.trim());
@@ -3572,23 +3765,14 @@ function processBulkLines(text) {
     if (index === 0 && (parts[0].toUpperCase() === 'ITEM' || parts[0].toUpperCase() === 'ITEMS')) return;
 
     const itemName = parts[0].toUpperCase();
-    if (seenInBatch.has(itemName)) return;
-    seenInBatch.add(itemName);
-
-    const unit = parts[1] || inferUnitFromItemName(itemName);
+    const unit = parts[1] || 'pcs';
 
     const existing = state.items.find(i => i.name.toUpperCase() === itemName);
     if (existing) {
       existing.unit = unit;
       updated++;
     } else {
-      state.items.push({
-        id: Date.now() + index,
-        name: itemName,
-        unit,
-        deptNames: [],
-        threshold: state.runtimeConfig?.lowStockThreshold ?? 5
-      });
+      state.items.push({ id: state.items.length + 1, name: itemName, unit, threshold: state.runtimeConfig?.lowStockThreshold ?? 5 });
       added++;
     }
   });
@@ -3596,7 +3780,7 @@ function processBulkLines(text) {
   saveState();
   populateDropdowns();
   refreshAll();
-  showToast(`Imported ${added} unique item(s) and updated ${updated} item(s).`);
+  showToast(`Imported ${added} new unique item(s) and updated ${updated} duplicate(s).`);
 }
 
 function handleBulkFileUpload(e) {
@@ -3627,13 +3811,7 @@ function handleSingleItemCreate(e) {
   if (existing) {
     existing.unit = unit;
   } else {
-    state.items.push({
-      id: Date.now(),
-      name,
-      unit,
-      deptNames: [],
-      threshold: state.runtimeConfig?.lowStockThreshold ?? 5
-    });
+    state.items.push({ id: state.items.length + 1, name, unit, threshold: state.runtimeConfig?.lowStockThreshold ?? 5 });
   }
 
   saveState();
@@ -3656,7 +3834,15 @@ function updateItemUnit(itemId, value) {
 
 function deleteCatalogItem(itemId) {
   if (!(isOwner() || isAudit())) return;
+  const target = state.items.find(x => x.id === itemId);
   state.items = state.items.filter(x => x.id !== itemId);
+  if (target) {
+    state.departments.forEach(d => {
+      if (Array.isArray(d.allowedItems)) {
+        d.allowedItems = d.allowedItems.filter(n => n.toUpperCase() !== target.name.toUpperCase());
+      }
+    });
+  }
   saveState();
   populateDropdowns();
   refreshAll();
@@ -3675,13 +3861,12 @@ function handleAuditCount(e) {
   const bookBal = found ? found.stock : 0;
   const unit = found ? found.unit : 'pcs';
   const variance = Number((physicalQty - bookBal).toFixed(2));
-  const activeDate = ensureActiveBusinessDate(state);
-  const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  const bizDate = state.activeBusinessDate || getTodayBusinessDateStr();
 
   state.audits.unshift({
     id: Date.now(),
-    bizDate: activeDate,
-    date: `${activeDate} ${nowTime}`,
+    bizDate,
+    date: new Date().toLocaleString(),
     item: found ? found.name : rawItem.toUpperCase(),
     unit,
     bookBal,
@@ -3722,7 +3907,8 @@ function renderOwnerCreatorSupportView() {
   document.getElementById('supBizName').textContent = state.bizName;
   document.getElementById('supPrimaryKey').textContent = state.primaryKey;
   document.getElementById('supPlan').textContent = state.plan || '30 Days Plan';
-  document.getElementById('supDaysLeft').textContent = `${getDaysRemaining(state)} day(s)`;
+  const daysLeft = getDaysRemaining(state);
+  document.getElementById('supDaysLeft').textContent = `${daysLeft} day(s) remaining (Expires: ${formatExpiryDateLabel(state)})`;
   const pill = document.getElementById('supStatusPill');
   pill.textContent = state.status;
   pill.className = `pill ${state.status === 'ACTIVE' ? 'pill-ok' : 'pill-out'}`;
@@ -3740,7 +3926,7 @@ function renderOwnerCreatorSupportView() {
   feed.scrollTop = feed.scrollHeight;
 }
 
-// ==================== CREATOR CONSOLE (MASKED PINS, LOST-PIN RESET & AUTO SUBSCRIPTION) ====================
+// ==================== CREATOR / CODE / KEYS CONSOLE ====================
 function approveKeyRequest(reqId) {
   if (!isCreator()) return;
   const req = platform.keyRequests.find(r => r.id === reqId);
@@ -3748,7 +3934,7 @@ function approveKeyRequest(reqId) {
 
   const durSel = document.getElementById('reqDur_' + reqId);
   const days = Number(durSel ? durSel.value : 30);
-  const planLabel = durSel ? durSel.options[durSel.selectedIndex].text : `${days} Days`;
+  const planLabel = durSel ? durSel.options[durSel.selectedIndex].text : '1 Month (30 Days)';
 
   const issuedKey = generatePrimaryKey();
   const newTenant = createTenantInstance({
@@ -3773,7 +3959,7 @@ function approveKeyRequest(reqId) {
   saveState();
 
   refreshAll();
-  showToast(`Approved "${req.bizName}" (${planLabel})! Primary Key: ${issuedKey}`);
+  showToast(`Approved "${req.bizName}" (${planLabel})! Primary Key Issued: ${issuedKey}`);
 }
 
 function rejectKeyRequest(reqId) {
@@ -3791,6 +3977,7 @@ function openCreatorWorkbench(tenantId) {
   selectedCreatorTenantId = tenantId;
   const resBox = document.getElementById('wbResetResultBox');
   if (resBox) resBox.classList.add('hidden');
+  document.getElementById('wbResetOwnerPinInput').value = '';
   renderCreatorConsole();
   const wb = document.getElementById('creatorTenantWorkbench');
   if (wb) wb.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -3806,6 +3993,7 @@ function toggleTenantLock(tenantId) {
   const t = platform.tenants.find(x => x.id === tenantId);
   if (!t) return;
   t.status = t.status === 'ACTIVE' ? 'LOCKED' : 'ACTIVE';
+  t.subUpdatedAt = new Date().toISOString();
   saveState();
   refreshAll();
   showToast(
@@ -3825,9 +4013,12 @@ function applySelectedTenantSubscription() {
   if (!t) return;
   const sel = document.getElementById('wbSubDurationSel');
   const days = Number(sel.value || 30);
+  const nowIso = new Date().toISOString();
   t.durationDays = days;
   t.plan = sel.options[sel.selectedIndex].text;
+  t.activatedAt = nowIso;
   t.expiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+  t.subUpdatedAt = nowIso;
   t.status = 'ACTIVE';
   t.expiryNotice = '';
   saveState();
@@ -3840,6 +4031,7 @@ function simulateSelectedTenant7DayWarning() {
   const t = platform.tenants.find(x => x.id === selectedCreatorTenantId);
   if (!t) return;
   t.expiresAt = new Date(Date.now() + 6 * 24 * 60 * 60 * 1000).toISOString();
+  t.subUpdatedAt = new Date().toISOString();
   t.status = 'ACTIVE';
   checkTenantAutomatedSubscription(t);
   saveState();
@@ -3848,40 +4040,30 @@ function simulateSelectedTenant7DayWarning() {
 }
 
 function generateWbTempPin() {
-  const rnd = String(Math.floor(1000 + Math.random() * 9000));
-  document.getElementById('wbResetOwnerPinInput').value = rnd;
+  let candidate = String(Math.floor(1000 + Math.random() * 9000));
+  if (candidate === CREATOR_PIN) candidate = '4829';
+  document.getElementById('wbResetOwnerPinInput').value = candidate;
 }
 
 function executeWbOwnerPinReset() {
   if (!isCreator() || !selectedCreatorTenantId) return;
   const t = platform.tenants.find(x => x.id === selectedCreatorTenantId);
   if (!t) return;
-  const newPin = document.getElementById('wbResetOwnerPinInput').value.replace(/\D/g, '').trim();
-  if (newPin.length !== 4 || newPin === CREATOR_PIN) {
-    showToast('Enter a valid 4-digit recovery PIN.');
+  const newPin = document.getElementById('wbResetOwnerPinInput').value.trim();
+  if (!isValidFourDigitPin(newPin) || newPin === CREATOR_PIN) {
+    showToast('Enter a valid 4-digit recovery PIN (cannot be 0000).');
     return;
   }
-  const ownerUsr = (t.users || []).find(u => u.role === 'OWNER');
-  if (!ownerUsr) return;
-
-  ownerUsr.pin = newPin;
-  if (!Array.isArray(t.supportMessages)) t.supportMessages = [];
-  t.supportMessages.push({
-    sender: 'creator',
-    author: 'Software Creator',
-    text: `Your lost Owner PIN has been reset to temporary 4-digit PIN: ${newPin}. Please log in and change it immediately inside your Restaurant Profile. All your data is intact.`,
-    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-  });
+  const ownerUser = t.users.find(u => u.role === 'OWNER');
+  if (!ownerUser) return;
+  ownerUser.pin = newPin;
   saveState();
 
   const resBox = document.getElementById('wbResetResultBox');
-  if (resBox) {
-    resBox.classList.remove('hidden');
-    resBox.innerHTML = `✓ Temporary Recovery PIN <strong>${escapeHtml(newPin)}</strong> generated for <strong>${escapeHtml(t.bizName)}</strong>. Send this PIN to the restaurant owner (100% of their inventory &amp; records remain intact).`;
-  }
+  resBox.innerHTML = `✓ Owner PIN reset to <strong>${escapeHtml(newPin)}</strong> for <strong>${escapeHtml(t.bizName)}</strong>. All existing records remain intact. Share this temporary PIN with the owner so they can log in and change it.`;
+  resBox.classList.remove('hidden');
   document.getElementById('wbResetOwnerPinInput').value = '';
-  renderCreatorConsole();
-  showToast(`Owner PIN reset for "${t.bizName}" (Data preserved).`);
+  showToast(`Reset Owner PIN for ${t.bizName} — all restaurant data preserved.`);
 }
 
 function saveSelectedTenantCodePatch() {
@@ -3894,7 +4076,7 @@ function saveSelectedTenantCodePatch() {
     t.runtimeConfig = parsed;
     saveState();
     renderCreatorConsole();
-    showToast(`Applied isolated runtime code patch to "${t.bizName}".`);
+    showToast(`Applied isolated runtime code patch to "${t.bizName}" (${t.primaryKey}).`);
   } catch (err) {
     showToast('Syntax Error in JSON config patch: ' + err.message);
   }
@@ -3904,7 +4086,8 @@ function simulateTenantDiagnosticCheck() {
   if (!isCreator() || !selectedCreatorTenantId) return;
   const t = platform.tenants.find(x => x.id === selectedCreatorTenantId);
   if (!t) return;
-  showToast(`Health Check OK · Key ${t.primaryKey} · ${t.departments.length} depts · ${t.users.length} users · ${getDaysRemaining(t)} days left`);
+  const daysLeft = getDaysRemaining(t);
+  showToast(`Health Check OK · Key ${t.primaryKey} · ${daysLeft} day(s) left · ${t.departments.length} depts · ${t.users.length} users`);
 }
 
 function handleCreatorSendChat(e) {
@@ -3937,7 +4120,6 @@ function renderCreatorConsole() {
   if (!kpiGrid || !tbody || !reqBody) return;
 
   platform.tenants.forEach(t => checkTenantAutomatedSubscription(t));
-  saveState();
 
   const totalBranches = platform.tenants.length;
   const activeBranches = platform.tenants.filter(t => t.status === 'ACTIVE').length;
@@ -3953,22 +4135,22 @@ function renderCreatorConsole() {
     <div class="kpi-card">
       <div class="kpi-label">Registered Restaurants</div>
       <div class="kpi-val">${totalBranches}</div>
-      <div class="kpi-foot">Individual restaurant licenses</div>
+      <div class="kpi-foot">1-to-1 Primary Key licenses</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">Pending Key Requests</div>
       <div class="kpi-val" style="color:var(--gold-light);">${pendingReqs.length}</div>
-      <div class="kpi-foot">Awaiting Primary Key dispatch</div>
+      <div class="kpi-foot">Awaiting Primary Key issuance</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">Active Subscriptions</div>
       <div class="kpi-val" style="color:var(--success);">${activeBranches}</div>
-      <div class="kpi-foot">Auto-countdown running</div>
+      <div class="kpi-foot">Automated countdown active</div>
     </div>
     <div class="kpi-card">
       <div class="kpi-label">Closed / Expired</div>
       <div class="kpi-val" style="color:var(--danger);">${lockedBranches}</div>
-      <div class="kpi-foot">Auto-closed on expiry or locked</div>
+      <div class="kpi-foot">Auto-locked or suspended</div>
     </div>
   `;
 
@@ -3977,12 +4159,12 @@ function renderCreatorConsole() {
         <tr>
           <td style="font-size:11px;color:var(--text-muted);">${escapeHtml(r.date)}</td>
           <td style="font-weight:800;">${escapeHtml(r.bizName)}</td>
-          <td>${escapeHtml(r.bizEmail || '—')}<div style="font-size:11px;color:var(--text-muted);">${escapeHtml(r.bizPhone || '—')}</div></td>
-          <td><span class="pill pill-gold">•••• (Masked)</span></td>
+          <td>${escapeHtml(r.bizEmail || '—')}<div style="font-size:11px;color:var(--text-muted);">${escapeHtml(r.bizPhone || '')}</div></td>
+          <td><code style="color:var(--gold-light);font-weight:800;">••••</code> <span style="font-size:10px;color:var(--text-muted);">(Private)</span></td>
           <td>
             ${r.status === 'PENDING'
               ? `<div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">
-                   <select id="reqDur_${escapeHtml(r.id)}" class="form-control" style="width:135px;padding:5px 7px;font-size:11.5px;">
+                   <select id="reqDur_${escapeHtml(r.id)}" class="form-control" style="width:140px;padding:4px 6px;font-size:11.5px;">
                      <option value="30">1 Month (30d)</option>
                      <option value="60">2 Months (60d)</option>
                      <option value="90">3 Months (90d)</option>
@@ -3997,13 +4179,13 @@ function renderCreatorConsole() {
           </td>
         </tr>
       `).join('')
-    : `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:16px;">No restaurant registration requests yet.</td></tr>`;
+    : `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:16px;">No restaurant Primary Key requests yet.</td></tr>`;
 
   tbody.innerHTML = platform.tenants.length
     ? platform.tenants.map(t => {
         const isLocked = t.status === 'LOCKED';
         const daysLeft = getDaysRemaining(t);
-        const daysPill = daysLeft <= 0 ? 'pill-out' : (daysLeft <= 7 ? 'pill-warn' : 'pill-ok');
+        const daysPill = daysLeft <= 0 ? 'pill-out' : daysLeft <= 7 ? 'pill-warn' : 'pill-ok';
         return `
           <tr>
             <td>
@@ -4011,12 +4193,12 @@ function renderCreatorConsole() {
               <div><code style="color:var(--gold-light);font-size:11px;font-weight:800;">${escapeHtml(t.primaryKey)}</code></div>
             </td>
             <td>
-              <div style="font-size:11.5px;">${escapeHtml(t.bizEmail || '—')} · ${escapeHtml(t.bizPhone || '—')}</div>
-              <div style="font-size:11px;color:var(--text-muted);">Owner PIN: <strong>••••</strong> (Masked)</div>
+              ${escapeHtml(t.bizEmail || t.ownerName)}
+              <div style="font-size:11px;color:var(--text-muted);">${escapeHtml(t.bizPhone || '—')} · Owner PIN: <code>••••</code></div>
             </td>
             <td>
               <span class="pill ${daysPill}">${daysLeft} day(s) left</span>
-              <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px;">${escapeHtml(t.plan || '30 Days')}</div>
+              <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px;">${escapeHtml(t.plan || '30 Days')} · Exp: ${escapeHtml(formatExpiryDateLabel(t))}</div>
             </td>
             <td><span class="pill ${isLocked ? 'pill-out' : 'pill-ok'}">${t.status}</span></td>
             <td>
@@ -4030,7 +4212,7 @@ function renderCreatorConsole() {
           </tr>
         `;
       }).join('')
-    : `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:16px;">No active restaurants yet. Approve a registration request above to generate its Primary Key.</td></tr>`;
+    : `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:18px;">No restaurants issued yet. Approve a registration request above to generate a Primary Key.</td></tr>`;
 
   const wb = document.getElementById('creatorTenantWorkbench');
   if (!selectedCreatorTenantId) {
@@ -4088,20 +4270,21 @@ function refreshAll() {
   state = getActiveTenant();
   if (!state) return;
 
-  const activeDate = ensureActiveBusinessDate(state);
+  const activeBizDate = state.activeBusinessDate || getTodayBusinessDateStr();
   const sideDateEl = document.getElementById('sideActiveBizDate');
-  if (sideDateEl) sideDateEl.textContent = activeDate;
-  const bannerDateEl = document.getElementById('bannerBizDateLine');
-  if (bannerDateEl) bannerDateEl.textContent = `Active Business Date: ${activeDate}`;
+  if (sideDateEl) sideDateEl.textContent = activeBizDate;
+  const sideCountEl = document.getElementById('sideMidnightCountdown');
+  if (sideCountEl) sideCountEl.textContent = getTimeUntilMidnightLabel();
 
   document.getElementById('bannerBizName').textContent = state.bizName.toUpperCase();
-  document.getElementById('bannerBizAddress').textContent = state.bizAddress || 'Address not updated yet · Owner can update below';
+  document.getElementById('bannerBizAddress').textContent = state.bizAddress || 'Address not set yet · Owner can edit below';
   document.getElementById('bannerPrimaryKey').textContent = `PRIMARY KEY: ${state.primaryKey}`;
-  document.getElementById('bannerBizPhone').textContent = `Tel: ${state.bizPhone || '—'} · ${getDaysRemaining(state)}d left`;
+  document.getElementById('bannerBizPhone').textContent = `Tel: ${state.bizPhone || '—'}`;
+  const bannerDateEl = document.getElementById('bannerBizDateLine');
+  if (bannerDateEl) bannerDateEl.textContent = `Active Business Date: ${activeBizDate}`;
 
   const ledger = computeStockLedger();
-  const todayReqs = state.requisitions.filter(r => (r.bizDate || activeDate) === activeDate);
-  const todayTxs = state.transactions.filter(t => (t.bizDate || activeDate) === activeDate);
+  const todayReqs = state.requisitions.filter(r => extractRecordBusinessDate(r) === activeBizDate);
   const pendingReqs = todayReqs.filter(r => r.status === 'PENDING');
   const outOfStockItems = ledger.filter(x => x.stock < x.threshold);
   const totalStockUnits = ledger.reduce((sum, x) => sum + Math.max(0, x.stock), 0);
@@ -4111,17 +4294,17 @@ function refreshAll() {
 
   if (isDeptUser()) {
     const myDept = currentUser.dept;
-    const myReqs = todayReqs.filter(r => r.dept.toUpperCase() === myDept.toUpperCase());
-    const myPending = myReqs.filter(r => r.status === 'PENDING');
-    const myIssuedUnits = myReqs.filter(r => r.status === 'APPROVED').reduce((s, r) => s + (Number(r.approvedQty) || 0), 0);
+    const myTodayReqs = todayReqs.filter(r => r.dept.toUpperCase() === myDept.toUpperCase());
+    const myPending = myTodayReqs.filter(r => r.status === 'PENDING');
+    const myIssuedUnits = myTodayReqs.filter(r => r.status === 'APPROVED').reduce((s, r) => s + (Number(r.approvedQty) || 0), 0);
 
     document.getElementById('kpi1Label').textContent = 'Store Catalog Items';
     document.getElementById('kpi1Val').textContent = ledger.length;
-    document.getElementById('kpi1Foot').textContent = 'Available in store';
+    document.getElementById('kpi1Foot').textContent = 'Available in central store';
 
-    document.getElementById('kpi2Label').textContent = `${myDept} Received (${activeDate})`;
+    document.getElementById('kpi2Label').textContent = `${myDept} Received Today`;
     document.getElementById('kpi2Val').textContent = myIssuedUnits.toLocaleString();
-    document.getElementById('kpi2Foot').textContent = 'Units issued today';
+    document.getElementById('kpi2Foot').textContent = `Issued on ${activeBizDate}`;
 
     document.getElementById('kpi3Label').textContent = 'Today Pending Requests';
     document.getElementById('kpi3Val').textContent = myPending.length;
@@ -4137,11 +4320,11 @@ function refreshAll() {
 
     document.getElementById('kpi2Label').textContent = 'Total Stock Units';
     document.getElementById('kpi2Val').textContent = totalStockUnits.toLocaleString();
-    document.getElementById('kpi2Foot').textContent = 'Purchases − Issued/Out';
+    document.getElementById('kpi2Foot').textContent = 'Closing balance carried forward';
 
-    document.getElementById('kpi3Label').textContent = `Today Pending (${activeDate})`;
+    document.getElementById('kpi3Label').textContent = "Today's Pending Reqs";
     document.getElementById('kpi3Val').textContent = pendingReqs.length;
-    document.getElementById('kpi3Foot').textContent = 'Fresh daily queue';
+    document.getElementById('kpi3Foot').textContent = `Date: ${activeBizDate}`;
 
     document.getElementById('kpi4Label').textContent = 'Out of Stock (< 5)';
     document.getElementById('kpi4Val').textContent = outOfStockItems.length;
@@ -4166,9 +4349,10 @@ function refreshAll() {
   }
 
   const actBody = document.getElementById('recentActivityBody');
+  const todayTx = state.transactions.filter(t => extractRecordBusinessDate(t) === activeBizDate);
   const visibleTx = isDeptUser()
-    ? todayTxs.filter(t => t.dept.toUpperCase() === currentUser.dept.toUpperCase()).slice(0, 10)
-    : todayTxs.slice(0, 10);
+    ? todayTx.filter(t => t.dept.toUpperCase() === currentUser.dept.toUpperCase()).slice(0, 10)
+    : todayTx.slice(0, 10);
 
   actBody.innerHTML = visibleTx.length
     ? visibleTx.map(t => `
@@ -4180,370 +4364,46 @@ function refreshAll() {
         <td style="font-size:12px;">${escapeHtml(t.dept)}</td>
       </tr>
     `).join('')
-    : `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:18px;">Fresh day (${escapeHtml(activeDate)}) — no stock movements recorded yet today. Past days are permanently sealed in Official Reports.</td></tr>`;
+    : `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:18px;">Fresh day (${escapeHtml(activeBizDate)}) — no stock movements posted yet today.</td></tr>`;
 
   renderBalancesView(ledger);
   renderRequisitionsTable(ledger);
-  if (canViewReports()) renderOfficialReportsView();
-  renderDeptRecipeChecklist();
+  renderOfficialReportsView();
   renderRecipesView();
   renderDirectStockTables();
   renderDepartmentsTable();
-  loadDeptItemChecklist();
   renderUserTables();
   renderAuditCatalogTable();
   renderAuditLogTable();
   if (isOwner()) renderOwnerCreatorSupportView();
 }
 
-// ==================== IMMUTABLE OFFICIAL REPORTS (10-50 YR PERMANENT ARCHIVE + DATE FILTER + SEPARATE REPORTS) ====================
-function clearReportDateFilter() {
-  const inp = document.getElementById('reportDateFilter');
-  if (inp) inp.value = '';
-  renderOfficialReportsView();
-}
-
-function getImmutableReportRecords(scopeDept, dateFilter, categoryFilter) {
-  const records = [];
-  const cat = categoryFilter || 'ALL';
-
-  if (cat === 'ALL' || cat === 'REQUISITIONS') {
-    (state.requisitions || []).forEach(r => {
-      const bDate = r.bizDate || (r.date ? String(r.date).slice(0, 10) : getTodayBusinessDateStr());
-      records.push({
-        sortId: Number(r.id) || 0,
-        ref: `REQ-${String(r.id).slice(-5)}`,
-        bizDate: bDate,
-        date: r.date,
-        category: 'REQUISITIONS',
-        type: r.status === 'APPROVED' ? 'DEPT ISSUE' : (r.status === 'REJECTED' ? 'REQ REJECTED' : 'REQ PENDING'),
-        dept: r.dept,
-        item: `${r.item} (${r.unit})`,
-        qty: r.status === 'APPROVED' ? `${r.approvedQty} / ${r.reqQty}` : `${r.reqQty}`,
-        actor: r.approvedBy ? `${r.requestedBy} → ${r.approvedBy}` : r.requestedBy,
-        remark: r.note || 'Department Requisition'
-      });
-    });
-  }
-
-  if (cat === 'ALL' || cat === 'STOCK_IN' || cat === 'STOCK_OUT') {
-    (state.transactions || []).forEach(t => {
-      const txCat = t.type === 'IN' ? 'STOCK_IN' : 'STOCK_OUT';
-      if (cat !== 'ALL' && cat !== txCat) return;
-      const bDate = t.bizDate || (t.date ? String(t.date).slice(0, 10) : getTodayBusinessDateStr());
-      records.push({
-        sortId: Number(t.id) || 0,
-        ref: `TXN-${String(t.id).slice(-5)}`,
-        bizDate: bDate,
-        date: t.date,
-        category: txCat,
-        type: t.type === 'IN' ? 'STOCK IN' : 'STOCK OUT',
-        dept: t.dept || 'General Store',
-        item: `${t.item} (${t.unit || 'pcs'})`,
-        qty: `${t.type === 'IN' ? '+' : '−'}${t.qty}`,
-        actor: t.user || 'System',
-        remark: t.note || (t.type === 'IN' ? 'Supplier Purchase' : 'Store Deduction')
-      });
-    });
-  }
-
-  if (!isHOD() && (cat === 'ALL' || cat === 'AUDIT')) {
-    (state.audits || []).forEach(a => {
-      const bDate = a.bizDate || (a.date ? String(a.date).slice(0, 10) : getTodayBusinessDateStr());
-      records.push({
-        sortId: Number(a.id) || 0,
-        ref: `AUD-${String(a.id).slice(-5)}`,
-        bizDate: bDate,
-        date: a.date,
-        category: 'AUDIT',
-        type: 'AUDIT COUNT',
-        dept: 'Audit Control',
-        item: `${a.item} (${a.unit})`,
-        qty: `Phys: ${a.physicalQty} (Var: ${a.variance > 0 ? '+' + a.variance : a.variance})`,
-        actor: 'Internal Audit',
-        remark: a.remark || 'Physical Stock Verification'
-      });
-    });
-  }
-
-  records.sort((a, b) => b.sortId - a.sortId);
-
-  return records.filter(rec => {
-    const matchDept = !scopeDept || scopeDept === 'ALL' || rec.dept.toUpperCase() === scopeDept.toUpperCase();
-    const matchDate = !dateFilter || rec.bizDate === dateFilter;
-    return matchDept && matchDate;
-  });
-}
-
-function renderOfficialReportsView() {
-  if (!canViewReports()) return;
-
-  const isDeptHead = isHOD();
-  const deptSel = document.getElementById('reportDeptSelector');
-  const catSel = document.getElementById('reportCategoryFilter');
-  const dateFilter = document.getElementById('reportDateFilter')?.value || '';
-  const generalWrap = document.getElementById('generalDeptBreakdownWrap');
-  const splitWrap = document.getElementById('generalStockInOutSplitWrap');
-  const mainTitle = document.getElementById('officialReportMainTitle');
-  const scopeSub = document.getElementById('officialReportScopeSub');
-  const feedHeading = document.getElementById('immutableFeedHeading');
-
-  let activeScope = 'ALL';
-  let activeCategory = catSel ? catSel.value : 'ALL';
-
-  if (isDeptHead) {
-    activeScope = currentUser.dept;
-    if (deptSel) deptSel.classList.add('hidden');
-    if (generalWrap) generalWrap.classList.add('hidden');
-    if (splitWrap) splitWrap.classList.add('hidden');
-    if (catSel) {
-      catSel.value = 'REQUISITIONS';
-      catSel.classList.add('hidden');
-      activeCategory = 'ALL';
-    }
-    if (mainTitle) mainTitle.textContent = `📑 ${currentUser.dept} — Departmental Report (HOD Only)`;
-    if (scopeSub) scopeSub.textContent = `Scoped strictly to ${currentUser.dept} (${dateFilter || 'All Historical Dates'}). Permanently sealed — cannot be deleted.`;
-    if (feedHeading) feedHeading.textContent = `🔒 ${currentUser.dept} Forever-Sealed Department Ledger`;
-  } else {
-    if (catSel) catSel.classList.remove('hidden');
-    if (deptSel) {
-      const prev = deptSel.value || 'ALL';
-      const uniqueDepts = [...new Set(state.departments.map(d => d.name))];
-      deptSel.innerHTML = `<option value="ALL">All Departments (General)</option>` +
-        uniqueDepts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
-      deptSel.value = (prev === 'ALL' || uniqueDepts.includes(prev)) ? prev : 'ALL';
-      deptSel.classList.remove('hidden');
-      activeScope = deptSel.value;
-    }
-    if (generalWrap) generalWrap.classList.remove('hidden');
-    if (splitWrap) splitWrap.classList.remove('hidden');
-    if (mainTitle) mainTitle.textContent = '📑 General Restaurant Report Archive (Audit & Owner)';
-    if (scopeSub) scopeSub.textContent = `Permanent Forever-Sealed Cloud Archive (${dateFilter || 'All Dates · 10–50 Year Retention'}). Zero delete access for any user, admin, or creator.`;
-    if (feedHeading) feedHeading.textContent = '🔒 Permanent Forever-Sealed Report Records (Cannot Be Deleted)';
-  }
-
-  const scopedRecords = getImmutableReportRecords(activeScope, dateFilter, activeCategory);
-  const scopedReqs = state.requisitions.filter(r => {
-    const bDate = r.bizDate || (r.date ? String(r.date).slice(0, 10) : getTodayBusinessDateStr());
-    const matchDept = activeScope === 'ALL' || r.dept.toUpperCase() === activeScope.toUpperCase();
-    const matchDate = !dateFilter || bDate === dateFilter;
-    return matchDept && matchDate;
-  });
-  const approvedReqs = scopedReqs.filter(r => r.status === 'APPROVED');
-  const totalIssuedUnits = approvedReqs.reduce((s, r) => s + (Number(r.approvedQty) || 0), 0);
-
-  const kpiBox = document.getElementById('officialReportKpis');
-  if (kpiBox) {
-    if (isDeptHead) {
-      const deptItemsCount = state.items.filter(it => Array.isArray(it.deptNames) && it.deptNames.includes(currentUser.dept)).length;
-      kpiBox.innerHTML = `
-        <div class="kpi-card">
-          <div class="kpi-label">Department &amp; Date</div>
-          <div class="kpi-val" style="font-size:19px;color:var(--gold-light);">${escapeHtml(currentUser.dept)}</div>
-          <div class="kpi-foot">${dateFilter || 'All Historical Dates'}</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Assigned Dept Items</div>
-          <div class="kpi-val">${deptItemsCount}</div>
-          <div class="kpi-foot">Filtered for ${escapeHtml(currentUser.dept)}</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Dept Requisitions</div>
-          <div class="kpi-val" style="color:var(--blue);">${scopedReqs.length}</div>
-          <div class="kpi-foot">${approvedReqs.length} issued by store</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Total Units Issued</div>
-          <div class="kpi-val" style="color:var(--success);">${totalIssuedUnits.toLocaleString()}</div>
-          <div class="kpi-foot">Forever-sealed department total</div>
-        </div>
-      `;
-    } else {
-      const filteredTxs = state.transactions.filter(t => {
-        const bDate = t.bizDate || (t.date ? String(t.date).slice(0, 10) : getTodayBusinessDateStr());
-        return !dateFilter || bDate === dateFilter;
-      });
-      const totalPurchases = filteredTxs.filter(t => t.type === 'IN').reduce((s, t) => s + (Number(t.qty) || 0), 0);
-      const totalStockOut = filteredTxs.filter(t => t.type === 'OUT').reduce((s, t) => s + (Number(t.qty) || 0), 0);
-      kpiBox.innerHTML = `
-        <div class="kpi-card">
-          <div class="kpi-label">Archive Date Scope</div>
-          <div class="kpi-val" style="font-size:19px;color:var(--gold-light);">${dateFilter || 'All Dates'}</div>
-          <div class="kpi-foot">${state.departments.length} department(s)</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Stock In (Purchases)</div>
-          <div class="kpi-val" style="color:var(--success);">${totalPurchases.toLocaleString()}</div>
-          <div class="kpi-foot">Units purchased in period</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Store Requisition Issues</div>
-          <div class="kpi-val" style="color:var(--blue);">${totalIssuedUnits.toLocaleString()}</div>
-          <div class="kpi-foot">${approvedReqs.length} fulfilled request(s)</div>
-        </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Total Stock Out</div>
-          <div class="kpi-val" style="color:var(--warning);">${totalStockOut.toLocaleString()}</div>
-          <div class="kpi-foot">All issues &amp; recipe deductions</div>
-        </div>
-      `;
-    }
-  }
-
-  const genDeptBody = document.getElementById('officialReportGeneralDeptBody');
-  if (genDeptBody && !isDeptHead) {
-    genDeptBody.innerHTML = state.departments.length
-      ? state.departments.map(d => {
-          const itemCount = state.items.filter(it => Array.isArray(it.deptNames) && it.deptNames.includes(d.name)).length;
-          const dReqs = state.requisitions.filter(r => {
-            const bDate = r.bizDate || (r.date ? String(r.date).slice(0, 10) : getTodayBusinessDateStr());
-            return r.dept.toUpperCase() === d.name.toUpperCase() && (!dateFilter || bDate === dateFilter);
-          });
-          const reqQty = dReqs.reduce((s, r) => s + (Number(r.reqQty) || 0), 0);
-          const issQty = dReqs.filter(r => r.status === 'APPROVED').reduce((s, r) => s + (Number(r.approvedQty) || 0), 0);
-          const directOut = state.transactions
-            .filter(t => {
-              const bDate = t.bizDate || (t.date ? String(t.date).slice(0, 10) : getTodayBusinessDateStr());
-              return t.type === 'OUT' && (t.dept || '').toUpperCase() === d.name.toUpperCase() && (!dateFilter || bDate === dateFilter);
-            })
-            .reduce((s, t) => s + (Number(t.qty) || 0), 0);
-          return `
-            <tr>
-              <td style="font-weight:800;">${escapeHtml(d.name)}</td>
-              <td>${itemCount}</td>
-              <td>${dReqs.length}</td>
-              <td>${reqQty}</td>
-              <td style="color:var(--success);font-weight:700;">${issQty}</td>
-              <td>${directOut}</td>
-            </tr>
-          `;
-        }).join('')
-      : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:14px;">No departments created yet.</td></tr>`;
-
-    const inSplitBody = document.getElementById('officialStockInSplitBody');
-    const outSplitBody = document.getElementById('officialStockOutSplitBody');
-    const filteredTxs = state.transactions.filter(t => {
-      const bDate = t.bizDate || (t.date ? String(t.date).slice(0, 10) : getTodayBusinessDateStr());
-      const matchDate = !dateFilter || bDate === dateFilter;
-      const matchDept = activeScope === 'ALL' || (t.dept || '').toUpperCase() === activeScope.toUpperCase();
-      return matchDate && matchDept;
-    });
-    const inTxs = filteredTxs.filter(t => t.type === 'IN');
-    const outTxs = filteredTxs.filter(t => t.type === 'OUT');
-
-    if (inSplitBody) {
-      inSplitBody.innerHTML = inTxs.length
-        ? inTxs.map(t => `
-            <tr>
-              <td><code>${escapeHtml(t.bizDate || '')}</code></td>
-              <td style="font-weight:700;">${escapeHtml(t.item)}</td>
-              <td style="color:var(--success);font-weight:700;">+${t.qty} ${escapeHtml(t.unit || '')}</td>
-              <td style="font-size:11.5px;">${escapeHtml(t.user || '')}</td>
-            </tr>
-          `).join('')
-        : `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:12px;">No Stock In entries for selected date.</td></tr>`;
-    }
-    if (outSplitBody) {
-      outSplitBody.innerHTML = outTxs.length
-        ? outTxs.map(t => `
-            <tr>
-              <td><code>${escapeHtml(t.bizDate || '')}</code></td>
-              <td style="font-weight:700;">${escapeHtml(t.dept || '')}</td>
-              <td>${escapeHtml(t.item)}</td>
-              <td style="color:var(--warning);font-weight:700;">−${t.qty} ${escapeHtml(t.unit || '')}</td>
-            </tr>
-          `).join('')
-        : `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:12px;">No Stock Out entries for selected date.</td></tr>`;
-    }
-  }
-
-  const ledgerBody = document.getElementById('immutableReportLedgerBody');
-  if (ledgerBody) {
-    ledgerBody.innerHTML = scopedRecords.length
-      ? scopedRecords.map(rec => {
-          const pillCls = rec.type === 'STOCK IN' || rec.type === 'DEPT ISSUE'
-            ? 'pill-ok'
-            : (rec.type === 'REQ REJECTED' ? 'pill-out' : 'pill-warn');
-          return `
-            <tr>
-              <td><code>${escapeHtml(rec.ref)}</code></td>
-              <td><code style="color:var(--gold-light);">${escapeHtml(rec.bizDate)}</code></td>
-              <td style="font-size:11px;color:var(--text-muted);">${escapeHtml(rec.date)}</td>
-              <td><span class="pill ${pillCls}">${escapeHtml(rec.type)}</span></td>
-              <td style="font-weight:700;">${escapeHtml(rec.dept)}</td>
-              <td><strong>${escapeHtml(rec.item)}</strong></td>
-              <td style="font-weight:800;">${escapeHtml(rec.qty)}</td>
-              <td style="font-size:12px;">${escapeHtml(rec.actor)}</td>
-              <td style="font-size:11.5px;color:var(--text-muted);">🔒 ${escapeHtml(rec.remark)}</td>
-            </tr>
-          `;
-        }).join('')
-      : `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:20px;">No permanent report entries recorded for this date/scope yet.</td></tr>`;
-  }
-}
-
-function exportImmutableReportCSV() {
-  if (!canViewReports()) return;
-  const scope = isHOD() ? currentUser.dept : (document.getElementById('reportDeptSelector')?.value || 'ALL');
-  const dateFilter = document.getElementById('reportDateFilter')?.value || '';
-  const catFilter = document.getElementById('reportCategoryFilter')?.value || 'ALL';
-  const records = getImmutableReportRecords(scope, dateFilter, catFilter);
-  const titleLabel = isHOD() ? `${currentUser.dept}_HOD_Report` : `General_Restaurant_Report_${scope}`;
-
-  const rows = [
-    [`"${state.bizName.toUpperCase()}"`],
-    [`"Address: ${state.bizAddress || ''}"`, `"Tel: ${state.bizPhone || ''}"`, `"Report Scope: ${scope}"`, `"Date Filter: ${dateFilter || 'All Dates'}"`],
-    [`"Generated By: ${currentUser.name} (${currentUser.role})"`, `"Timestamp: ${new Date().toLocaleString()}"`],
-    [],
-    ['REF_ID', 'BUSINESS_DATE', 'TIMESTAMP', 'REPORT_SECTION', 'DEPARTMENT', 'ITEM_UNIT', 'QUANTITY', 'LOGGED_APPROVED_BY', 'REMARK'].join(',')
-  ];
-
-  records.forEach(r => {
-    rows.push([
-      `"${r.ref}"`,
-      `"${r.bizDate}"`,
-      `"${r.date}"`,
-      `"${r.type}"`,
-      `"${r.dept}"`,
-      `"${r.item}"`,
-      `"${r.qty}"`,
-      `"${r.actor}"`,
-      `"${r.remark}"`
-    ].join(','));
-  });
-
-  downloadBlob(
-    rows.join('\n'),
-    `${state.bizName.replace(/\s+/g, '_')}_${titleLabel}_${dateFilter || new Date().toISOString().slice(0, 10)}.csv`,
-    'text/csv'
-  );
-  showToast('Exported immutable official report CSV.');
-}
-
 function renderDeptSummary() {
   const tbody = document.getElementById('deptSummaryBody');
   if (!tbody) return;
-  const activeDate = ensureActiveBusinessDate(state);
-  tbody.innerHTML = state.departments.length
-    ? state.departments.map(d => {
-        const usersCount = state.users.filter(u => u.dept.toUpperCase() === d.name.toUpperCase()).length;
-        const filteredItemsCount = state.items.filter(it => Array.isArray(it.deptNames) && it.deptNames.includes(d.name)).length;
-        const reqs = state.requisitions.filter(r => r.dept.toUpperCase() === d.name.toUpperCase() && (r.bizDate || activeDate) === activeDate);
-        const reqQty = reqs.reduce((s, r) => s + (Number(r.reqQty) || 0), 0);
-        const issuedQty = reqs.filter(r => r.status === 'APPROVED').reduce((s, r) => s + (Number(r.approvedQty) || 0), 0);
+  if (!state.departments.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:16px;">No departments created yet. Internal Audit or Owner can create departments under Departments &amp; Users.</td></tr>`;
+    return;
+  }
+  const activeBizDate = state.activeBusinessDate || getTodayBusinessDateStr();
+  tbody.innerHTML = state.departments.map(d => {
+    const usersCount = state.users.filter(u => u.dept.toUpperCase() === d.name.toUpperCase()).length;
+    const filteredCount = Array.isArray(d.allowedItems) ? d.allowedItems.length : 0;
+    const reqs = state.requisitions.filter(r => r.dept.toUpperCase() === d.name.toUpperCase() && extractRecordBusinessDate(r) === activeBizDate);
+    const reqQty = reqs.reduce((s, r) => s + (Number(r.reqQty) || 0), 0);
+    const issuedQty = reqs.filter(r => r.status === 'APPROVED').reduce((s, r) => s + (Number(r.approvedQty) || 0), 0);
 
-        return `
-          <tr>
-            <td style="font-weight:700;">${escapeHtml(d.name)}</td>
-            <td>${usersCount}</td>
-            <td><span class="pill pill-blue">${filteredItemsCount}</span></td>
-            <td>${reqs.length}</td>
-            <td>${reqQty}</td>
-            <td style="color:var(--success);font-weight:700;">${issuedQty}</td>
-          </tr>
-        `;
-      }).join('')
-    : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:16px;">No departments created yet. Audit or Owner can create custom departments under Departments &amp; Users.</td></tr>`;
+    return `
+      <tr>
+        <td style="font-weight:700;">${escapeHtml(d.name)}</td>
+        <td>${usersCount}</td>
+        <td><span class="pill pill-blue">${filteredCount} item(s)</span></td>
+        <td>${reqs.length}</td>
+        <td>${reqQty}</td>
+        <td style="color:var(--success);font-weight:700;">${issuedQty}</td>
+      </tr>
+    `;
+  }).join('');
 }
 
 function renderBalancesView(preLedger) {
@@ -4582,15 +4442,15 @@ function renderRequisitionsTable(ledger) {
   const tbody = document.getElementById('requisitionsTableBody');
   if (!tbody) return;
   const canControl = canApproveRequisitions();
-  const activeDate = ensureActiveBusinessDate(state);
+  const activeBizDate = state.activeBusinessDate || getTodayBusinessDateStr();
 
-  const visibleReqs = (isDeptUser()
-    ? state.requisitions.filter(r => r.dept.toUpperCase() === currentUser.dept.toUpperCase())
-    : state.requisitions
-  ).filter(r => (r.bizDate || activeDate) === activeDate);
+  const todayAllReqs = state.requisitions.filter(r => extractRecordBusinessDate(r) === activeBizDate);
+  const visibleReqs = isDeptUser()
+    ? todayAllReqs.filter(r => r.dept.toUpperCase() === currentUser.dept.toUpperCase())
+    : todayAllReqs;
 
   if (!visibleReqs.length) {
-    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:20px;">Fresh page for ${escapeHtml(activeDate)} — no requisitions submitted today yet. Previous days are sealed in Official Reports.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:20px;">Fresh page for ${escapeHtml(activeBizDate)} — no requisitions submitted today yet.</td></tr>`;
     return;
   }
 
@@ -4627,39 +4487,322 @@ function renderRequisitionsTable(ledger) {
   }).join('');
 }
 
+function clearReportDateFilter() {
+  const inp = document.getElementById('reportDateFilter');
+  if (inp) inp.value = '';
+  renderOfficialReportsView();
+}
+
+function buildImmutableReportDataset() {
+  const hodRestricted = isHOD();
+  const deptSel = document.getElementById('reportDeptSelector');
+  const selectedDept = hodRestricted ? currentUser.dept : (deptSel?.value || 'ALL');
+  const selectedDate = document.getElementById('reportDateFilter')?.value || '';
+  const selectedCat = document.getElementById('reportCategoryFilter')?.value || 'ALL';
+
+  const matchesDept = d => {
+    if (hodRestricted) return (d || '').toUpperCase() === currentUser.dept.toUpperCase();
+    return selectedDept === 'ALL' || (d || '').toUpperCase() === selectedDept.toUpperCase();
+  };
+
+  const matchesDate = rec => {
+    if (!selectedDate) return true;
+    return extractRecordBusinessDate(rec) === selectedDate;
+  };
+
+  const scopedReqs = state.requisitions.filter(r => matchesDept(r.dept) && matchesDate(r));
+  const scopedTx = state.transactions.filter(t => {
+    if (!matchesDate(t)) return false;
+    if (hodRestricted) return (t.dept || '').toUpperCase() === currentUser.dept.toUpperCase();
+    if (selectedDept !== 'ALL') return (t.dept || '').toUpperCase() === selectedDept.toUpperCase();
+    return true;
+  });
+  const scopedAudits = hodRestricted ? [] : state.audits.filter(a => matchesDate(a));
+
+  const records = [];
+  if (selectedCat === 'ALL' || selectedCat === 'REQUISITIONS') {
+    scopedReqs.forEach(r => {
+      records.push({
+        ref: 'REQ-' + String(r.id).slice(-5),
+        bizDate: extractRecordBusinessDate(r),
+        date: r.date,
+        section: r.status === 'APPROVED' ? 'Dept Issued Receipt' : `Dept Requisition (${r.status})`,
+        dept: r.dept,
+        item: `${r.item} (${r.unit})`,
+        qty: r.status === 'APPROVED' ? `${r.approvedQty} / ${r.reqQty}` : `${r.reqQty}`,
+        by: r.status === 'APPROVED' ? `Req: ${r.requestedBy} · Issued: ${r.approvedBy || 'Store'}` : r.requestedBy,
+        sortTs: Number(r.id) || 0
+      });
+    });
+  }
+
+  scopedTx.forEach(t => {
+    if (t.type === 'IN' && (selectedCat === 'ALL' || selectedCat === 'STOCK_IN')) {
+      records.push({
+        ref: 'IN-' + String(t.id).slice(-5),
+        bizDate: extractRecordBusinessDate(t),
+        date: t.date,
+        section: 'Stock In (Purchase)',
+        dept: t.dept,
+        item: `${t.item} (${t.unit || 'pcs'})`,
+        qty: `+${t.qty}`,
+        by: `${t.user}${t.note ? ' · ' + t.note : ''}`,
+        sortTs: Number(t.id) || 0
+      });
+    } else if (t.type === 'OUT' && (selectedCat === 'ALL' || selectedCat === 'STOCK_OUT')) {
+      records.push({
+        ref: 'OUT-' + String(t.id).slice(-5),
+        bizDate: extractRecordBusinessDate(t),
+        date: t.date,
+        section: 'Stock Out (Direct / Prep)',
+        dept: t.dept,
+        item: `${t.item} (${t.unit || 'pcs'})`,
+        qty: `−${t.qty}`,
+        by: `${t.user}${t.note ? ' · ' + t.note : ''}`,
+        sortTs: Number(t.id) || 0
+      });
+    }
+  });
+
+  if (!hodRestricted && (selectedCat === 'ALL' || selectedCat === 'AUDIT')) {
+    scopedAudits.forEach(a => {
+      records.push({
+        ref: 'AUD-' + String(a.id).slice(-5),
+        bizDate: extractRecordBusinessDate(a),
+        date: a.date,
+        section: 'Audit Physical Check',
+        dept: 'Internal Audit',
+        item: `${a.item} (${a.unit})`,
+        qty: `Phys: ${a.physicalQty} (Var: ${a.variance})`,
+        by: a.remark || 'Audit Officer',
+        sortTs: Number(a.id) || 0
+      });
+    });
+  }
+
+  records.sort((a, b) => b.sortTs - a.sortTs);
+  return { hodRestricted, selectedDept, selectedDate, selectedCat, scopedReqs, scopedTx, scopedAudits, records };
+}
+
+function renderOfficialReportsView() {
+  const kpiBox = document.getElementById('officialReportKpis');
+  const ledgerBody = document.getElementById('immutableReportLedgerBody');
+  const deptWrap = document.getElementById('generalDeptBreakdownWrap');
+  const genDeptBody = document.getElementById('officialReportGeneralDeptBody');
+  const splitWrap = document.getElementById('generalStockInOutSplitWrap');
+  const inSplitBody = document.getElementById('officialStockInSplitBody');
+  const outSplitBody = document.getElementById('officialStockOutSplitBody');
+  const deptSel = document.getElementById('reportDeptSelector');
+  if (!kpiBox || !ledgerBody) return;
+
+  const hodRestricted = isHOD();
+  const mainTitle = document.getElementById('officialReportMainTitle');
+  const scopeSub = document.getElementById('officialReportScopeSub');
+
+  if (hodRestricted) {
+    if (mainTitle) mainTitle.textContent = `📑 ${currentUser.dept} — Departmental Official Report (HOD View)`;
+    if (scopeSub) scopeSub.textContent = `Restricted strictly to ${currentUser.dept}. Permanent 10–50 year archive — cannot be edited or deleted.`;
+    if (deptSel) deptSel.classList.add('hidden');
+    if (deptWrap) deptWrap.classList.add('hidden');
+    if (splitWrap) splitWrap.classList.add('hidden');
+  } else {
+    if (mainTitle) mainTitle.textContent = '📑 General Restaurant Official Report (Owner & Audit)';
+    if (scopeSub) scopeSub.textContent = 'Full general report across all departments, Stock In, Stock Out & Audit checks. Permanent 10–50 year archive — cannot be deleted by anyone.';
+    if (deptSel) {
+      const prev = deptSel.value || 'ALL';
+      const uniqueDepts = [...new Set(state.departments.map(d => d.name))];
+      deptSel.innerHTML = `<option value="ALL">All Departments (General)</option>` + uniqueDepts.map(d => `<option value="${escapeHtml(d)}">${escapeHtml(d)}</option>`).join('');
+      deptSel.value = (prev === 'ALL' || uniqueDepts.includes(prev)) ? prev : 'ALL';
+      deptSel.classList.remove('hidden');
+    }
+    if (deptWrap) deptWrap.classList.remove('hidden');
+    if (splitWrap) splitWrap.classList.remove('hidden');
+  }
+
+  const { selectedDate, scopedReqs, scopedTx, scopedAudits, records } = buildImmutableReportDataset();
+  const dateTag = selectedDate ? `Date: ${selectedDate}` : 'All Dates (10–50 Yr Archive)';
+  const totalReqUnits = scopedReqs.reduce((s, r) => s + (Number(r.reqQty) || 0), 0);
+  const totalIssuedUnits = scopedReqs.filter(r => r.status === 'APPROVED').reduce((s, r) => s + (Number(r.approvedQty) || 0), 0);
+  const totalStockInUnits = scopedTx.filter(t => t.type === 'IN').reduce((s, t) => s + (Number(t.qty) || 0), 0);
+  const totalStockOutUnits = scopedTx.filter(t => t.type === 'OUT').reduce((s, t) => s + (Number(t.qty) || 0), 0);
+
+  if (hodRestricted) {
+    kpiBox.innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-label">${escapeHtml(currentUser.dept)} Requisitions</div>
+        <div class="kpi-val">${scopedReqs.length}</div>
+        <div class="kpi-foot">${escapeHtml(dateTag)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total Requested Qty</div>
+        <div class="kpi-val" style="color:var(--blue);">${totalReqUnits.toLocaleString()}</div>
+        <div class="kpi-foot">Submitted by ${escapeHtml(currentUser.dept)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Total Issued by Store</div>
+        <div class="kpi-val" style="color:var(--success);">${totalIssuedUnits.toLocaleString()}</div>
+        <div class="kpi-foot">Approved store releases</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Sealed Archive Entries</div>
+        <div class="kpi-val" style="color:var(--gold-light);">${records.length}</div>
+        <div class="kpi-foot">100% Permanent &amp; Non-Deletable</div>
+      </div>
+    `;
+  } else {
+    kpiBox.innerHTML = `
+      <div class="kpi-card">
+        <div class="kpi-label">Stock In (Purchases)</div>
+        <div class="kpi-val" style="color:var(--success);">+${totalStockInUnits.toLocaleString()}</div>
+        <div class="kpi-foot">${escapeHtml(dateTag)}</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Stock Out &amp; Issues</div>
+        <div class="kpi-val" style="color:var(--warning);">−${totalStockOutUnits.toLocaleString()}</div>
+        <div class="kpi-foot">Issued to depts + recipe prep</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Requisitions / Issued</div>
+        <div class="kpi-val" style="color:var(--blue);">${scopedReqs.length} / ${totalIssuedUnits.toLocaleString()}</div>
+        <div class="kpi-foot">Requests vs store releases</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Audit Checks / Sealed</div>
+        <div class="kpi-val" style="color:var(--gold-light);">${scopedAudits.length} / ${records.length}</div>
+        <div class="kpi-foot">100% Permanent &amp; Non-Deletable</div>
+      </div>
+    `;
+
+    if (genDeptBody) {
+      genDeptBody.innerHTML = state.departments.length
+        ? state.departments.map(d => {
+            const dReqs = state.requisitions.filter(r => r.dept.toUpperCase() === d.name.toUpperCase() && (!selectedDate || extractRecordBusinessDate(r) === selectedDate));
+            const reqQty = dReqs.reduce((s, r) => s + (Number(r.reqQty) || 0), 0);
+            const issQty = dReqs.filter(r => r.status === 'APPROVED').reduce((s, r) => s + (Number(r.approvedQty) || 0), 0);
+            const dOut = state.transactions.filter(t => t.type === 'OUT' && t.dept.toUpperCase() === d.name.toUpperCase() && (!selectedDate || extractRecordBusinessDate(t) === selectedDate))
+              .reduce((s, t) => s + (Number(t.qty) || 0), 0);
+            return `
+              <tr>
+                <td style="font-weight:800;">${escapeHtml(d.name)}</td>
+                <td>${Array.isArray(d.allowedItems) ? d.allowedItems.length : 0} item(s)</td>
+                <td>${dReqs.length}</td>
+                <td>${reqQty}</td>
+                <td style="color:var(--success);font-weight:700;">${issQty}</td>
+                <td style="color:var(--warning);font-weight:700;">${dOut}</td>
+              </tr>
+            `;
+          }).join('')
+        : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:14px;">No departments created yet.</td></tr>`;
+    }
+
+    if (inSplitBody) {
+      const inList = scopedTx.filter(t => t.type === 'IN');
+      inSplitBody.innerHTML = inList.length
+        ? inList.map(t => `
+            <tr>
+              <td style="font-size:11px;"><code>${escapeHtml(extractRecordBusinessDate(t))}</code></td>
+              <td style="font-weight:700;">${escapeHtml(t.item)}</td>
+              <td style="color:var(--success);font-weight:800;">+${t.qty} ${escapeHtml(t.unit || '')}</td>
+              <td style="font-size:11.5px;">${escapeHtml(t.user)}</td>
+            </tr>
+          `).join('')
+        : `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:14px;">No Stock In entries for this selection.</td></tr>`;
+    }
+
+    if (outSplitBody) {
+      const outList = scopedTx.filter(t => t.type === 'OUT');
+      outSplitBody.innerHTML = outList.length
+        ? outList.map(t => `
+            <tr>
+              <td style="font-size:11px;"><code>${escapeHtml(extractRecordBusinessDate(t))}</code></td>
+              <td><span class="pill pill-purple">${escapeHtml(t.dept)}</span></td>
+              <td style="font-weight:700;">${escapeHtml(t.item)}</td>
+              <td style="color:var(--warning);font-weight:800;">−${t.qty} ${escapeHtml(t.unit || '')}</td>
+            </tr>
+          `).join('')
+        : `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:14px;">No Stock Out entries for this selection.</td></tr>`;
+    }
+  }
+
+  ledgerBody.innerHTML = records.length
+    ? records.map(rec => `
+        <tr>
+          <td><code style="font-size:11px;color:var(--gold-light);">${escapeHtml(rec.ref)}</code></td>
+          <td><code style="font-size:11px;color:var(--text);">${escapeHtml(rec.bizDate)}</code></td>
+          <td style="font-size:11px;color:var(--text-muted);">${escapeHtml(rec.date)}</td>
+          <td><span class="pill pill-blue">${escapeHtml(rec.section)}</span></td>
+          <td style="font-weight:700;">${escapeHtml(rec.dept)}</td>
+          <td><strong>${escapeHtml(rec.item)}</strong></td>
+          <td style="font-weight:800;">${escapeHtml(rec.qty)}</td>
+          <td style="font-size:11.5px;color:var(--text-muted);">${escapeHtml(rec.by)}</td>
+          <td><span class="pill pill-ok">🔒 Sealed</span></td>
+        </tr>
+      `).join('')
+    : `<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:20px;">No report entries recorded for the selected date/filter.</td></tr>`;
+}
+
+function exportImmutableReportCSV() {
+  if (!canAccessOfficialReports()) return;
+  const { hodRestricted, selectedDept, selectedDate, records } = buildImmutableReportDataset();
+  const scopeLabel = hodRestricted ? currentUser.dept : (selectedDept === 'ALL' ? 'GENERAL_ALL_DEPARTMENTS' : selectedDept);
+  const dateLabel = selectedDate || 'ALL_DATES_ARCHIVE';
+  const rows = [
+    [`"${state.bizName.toUpperCase()}"`],
+    [`"OFFICIAL IMMUTABLE REPORT (${scopeLabel} | ${dateLabel})"`],
+    [`"Address: ${state.bizAddress || ''}"`, `"Tel: ${state.bizPhone || ''}"`],
+    [],
+    ['REF_ID', 'BUSINESS_DATE', 'TIMESTAMP', 'REPORT_SECTION', 'DEPARTMENT', 'ITEM', 'QUANTITY', 'LOGGED_OR_APPROVED_BY', 'STATUS'].join(',')
+  ];
+  records.forEach(r => {
+    rows.push([
+      `"${r.ref}"`,
+      `"${r.bizDate}"`,
+      `"${r.date}"`,
+      `"${r.section}"`,
+      `"${r.dept}"`,
+      `"${r.item}"`,
+      `"${r.qty}"`,
+      `"${r.by}"`,
+      '"PERMANENT_IMMUTABLE"'
+    ].join(','));
+  });
+  downloadBlob(rows.join('\n'), `${state.bizName.replace(/\s+/g, '_')}_${scopeLabel.replace(/\s+/g, '_')}_${dateLabel}_Report.csv`, 'text/csv');
+  showToast('Exported permanent official report CSV.');
+}
+
 function renderRecipesView() {
   const tbody = document.getElementById('recipesTableBody');
   const countLabel = document.getElementById('recipeCountLabel');
   if (!tbody) return;
   if (countLabel) countLabel.textContent = state.recipes.length;
 
-  const q = (document.getElementById('recipeSearchInput')?.value || '').toUpperCase();
-  const deptFilterVal = isDeptUser()
+  const deptFilter = isDeptUser()
     ? currentUser.dept
     : (document.getElementById('recipeViewDeptFilter')?.value || 'ALL');
+  const baseList = getAllowedRecipesForDept(deptFilter);
 
-  const filtered = state.recipes.filter(r => {
-    const assigned = Array.isArray(r.assignedDepts) && r.assignedDepts.length ? r.assignedDepts : (r.dept ? [r.dept] : []);
-    const matchDept = deptFilterVal === 'ALL' || assigned.some(d => d.toUpperCase() === deptFilterVal.toUpperCase());
-    const matchQuery = !q ||
-      r.name.toUpperCase().includes(q) ||
-      r.dept.toUpperCase().includes(q) ||
-      assigned.some(d => d.toUpperCase().includes(q)) ||
-      r.ingredients.some(i => i.item.toUpperCase().includes(q));
-    return matchDept && matchQuery;
-  });
+  const q = (document.getElementById('recipeSearchInput')?.value || '').toUpperCase();
+  const filtered = baseList.filter(r =>
+    !q ||
+    r.name.toUpperCase().includes(q) ||
+    r.dept.toUpperCase().includes(q) ||
+    r.ingredients.some(i => i.item.toUpperCase().includes(q))
+  );
 
   const canEdit = isOwner() || isAudit();
   tbody.innerHTML = filtered.length
     ? filtered.map(r => {
-        const assigned = Array.isArray(r.assignedDepts) && r.assignedDepts.length ? r.assignedDepts : (r.dept ? [r.dept] : []);
-        const deptBadges = assigned.length
-          ? assigned.map(d => `<span class="pill pill-purple" style="margin:1px;">${escapeHtml(d)}</span>`).join(' ')
-          : `<span class="pill pill-gold">General</span>`;
+        const assignedDepts = state.departments
+          .filter(d => Array.isArray(d.allowedRecipes) && d.allowedRecipes.some(n => n.toUpperCase() === r.name.toUpperCase()))
+          .map(d => d.name);
+        const badgeList = assignedDepts.length
+          ? assignedDepts.map(dn => `<span class="pill pill-purple" style="margin:2px;">${escapeHtml(dn)}</span>`).join(' ')
+          : `<span class="pill pill-purple">${escapeHtml(r.dept)}</span>`;
+
         return `
           <tr>
             <td style="font-weight:800;">${escapeHtml(r.name)}</td>
-            <td>${deptBadges}</td>
+            <td>${badgeList}</td>
             <td style="font-size:12px;">
               ${r.ingredients.map(i => `<span class="pill pill-gold" style="margin:2px;">${escapeHtml(i.item)}: ${i.qtyPerPortion} ${escapeHtml(i.unit)}</span>`).join(' ')}
             </td>
@@ -4667,13 +4810,13 @@ function renderRecipesView() {
           </tr>
         `;
       }).join('')
-    : `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:20px;">No menu recipes match the selected department/search filter.</td></tr>`;
+    : `<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:20px;">No menu recipes assigned for this view yet.</td></tr>`;
 }
 
 function renderDirectStockTables() {
-  const activeDate = ensureActiveBusinessDate(state);
-  const inRows = state.transactions.filter(t => t.type === 'IN' && (t.bizDate || activeDate) === activeDate);
-  const outRows = state.transactions.filter(t => t.type === 'OUT' && (t.bizDate || activeDate) === activeDate);
+  const activeBizDate = state.activeBusinessDate || getTodayBusinessDateStr();
+  const inRows = state.transactions.filter(t => t.type === 'IN' && extractRecordBusinessDate(t) === activeBizDate);
+  const outRows = state.transactions.filter(t => t.type === 'OUT' && extractRecordBusinessDate(t) === activeBizDate);
 
   const inBody = document.getElementById('stockInBody');
   if (inBody) {
@@ -4688,7 +4831,7 @@ function renderDirectStockTables() {
           <td>${escapeHtml(t.user)}</td>
         </tr>
       `).join('')
-      : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:18px;">Fresh page for ${escapeHtml(activeDate)} — no Stock In entries today yet.</td></tr>`;
+      : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:18px;">Fresh day (${escapeHtml(activeBizDate)}) — no Stock In records yet today.</td></tr>`;
   }
 
   const outBody = document.getElementById('stockOutBody');
@@ -4704,29 +4847,31 @@ function renderDirectStockTables() {
           <td style="font-size:12px;">${escapeHtml(t.note || t.user)}</td>
         </tr>
       `).join('')
-      : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:18px;">Fresh page for ${escapeHtml(activeDate)} — no Stock Out entries today yet.</td></tr>`;
+      : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:18px;">Fresh day (${escapeHtml(activeBizDate)}) — no Stock Out records yet today.</td></tr>`;
   }
 }
 
 function renderDepartmentsTable() {
   const tbody = document.getElementById('departmentsTableBody');
   if (!tbody) return;
-  const canDel = isOwner() || isAudit();
-  tbody.innerHTML = state.departments.length
-    ? state.departments.map(d => {
-        const uCount = state.users.filter(u => u.dept.toUpperCase() === d.name.toUpperCase()).length;
-        const itemCount = state.items.filter(it => Array.isArray(it.deptNames) && it.deptNames.includes(d.name)).length;
-        return `
-          <tr>
-            <td style="font-weight:700;">${escapeHtml(d.name)}<div style="font-size:11px;color:var(--text-muted);">${escapeHtml(d.desc || '')}</div></td>
-            <td><span class="pill pill-purple">${escapeHtml(d.type)}</span></td>
-            <td><span class="pill pill-blue">${itemCount} items</span></td>
-            <td>${uCount}</td>
-            <td class="no-print">${canDel ? `<button class="btn btn-danger btn-sm" onclick="deleteDepartment(${d.id})">Delete</button>` : '—'}</td>
-          </tr>
-        `;
-      }).join('')
-    : `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:16px;">No custom departments created yet. Internal Audit or Owner can create them on the left.</td></tr>`;
+  if (!state.departments.length) {
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:18px;">0 departments — Internal Audit or Owner can create custom departments on the left.</td></tr>`;
+    return;
+  }
+  const canDelete = isOwner() || isAudit();
+  tbody.innerHTML = state.departments.map(d => {
+    const uCount = state.users.filter(u => u.dept.toUpperCase() === d.name.toUpperCase()).length;
+    const itemCount = Array.isArray(d.allowedItems) ? d.allowedItems.length : 0;
+    return `
+      <tr>
+        <td style="font-weight:700;">${escapeHtml(d.name)}<div style="font-size:11px;color:var(--text-muted);">${escapeHtml(d.desc || '')}</div></td>
+        <td><span class="pill pill-purple">${escapeHtml(d.type)}</span></td>
+        <td><span class="pill pill-blue">${itemCount} item(s)</span></td>
+        <td>${uCount}</td>
+        <td class="no-print">${canDelete ? `<button class="btn btn-danger btn-sm" onclick="deleteDepartment(${d.id})">Delete</button>` : '—'}</td>
+      </tr>
+    `;
+  }).join('');
 }
 
 function renderUserTables() {
@@ -4734,39 +4879,32 @@ function renderUserTables() {
   if (!tbody) return;
   const filterDept = document.getElementById('userDeptFilter')?.value || 'ALL';
   const users = state.users.filter(u => filterDept === 'ALL' || u.dept.toUpperCase() === filterDept.toUpperCase());
-  const canEditPerms = isOwner() || isAudit();
+  const canAssignPerms = isOwner() || isAudit();
 
   tbody.innerHTML = users.map(u => {
-    const perms = { ...getDefaultPermissionsForRole(u.role), ...(u.permissions || {}) };
-    const permControls = u.role === 'OWNER'
+    const perms = u.permissions || getDefaultPermissionsForRole(u.role);
+    const permBadges = u.role === 'OWNER'
       ? `<span class="pill pill-gold">Full Master Access</span>`
-      : `
-        <div style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;">
-          <label style="display:inline-flex;align-items:center;gap:3px;cursor:${canEditPerms ? 'pointer' : 'default'};">
-            <input type="checkbox" ${perms.canReq ? 'checked' : ''} ${canEditPerms ? '' : 'disabled'} onchange="toggleUserPermission(${u.id}, 'canReq')" /> Req
-          </label>
-          <label style="display:inline-flex;align-items:center;gap:3px;cursor:${canEditPerms ? 'pointer' : 'default'};">
-            <input type="checkbox" ${perms.canIssue ? 'checked' : ''} ${canEditPerms ? '' : 'disabled'} onchange="toggleUserPermission(${u.id}, 'canIssue')" /> Issue
-          </label>
-          <label style="display:inline-flex;align-items:center;gap:3px;cursor:${canEditPerms ? 'pointer' : 'default'};">
-            <input type="checkbox" ${perms.canStockIn ? 'checked' : ''} ${canEditPerms ? '' : 'disabled'} onchange="toggleUserPermission(${u.id}, 'canStockIn')" /> StockIn
-          </label>
-          <label style="display:inline-flex;align-items:center;gap:3px;cursor:${canEditPerms ? 'pointer' : 'default'};">
-            <input type="checkbox" ${perms.canStockOut ? 'checked' : ''} ${canEditPerms ? '' : 'disabled'} onchange="toggleUserPermission(${u.id}, 'canStockOut')" /> StockOut
-          </label>
-          <label style="display:inline-flex;align-items:center;gap:3px;cursor:${canEditPerms ? 'pointer' : 'default'};">
-            <input type="checkbox" ${perms.canReport ? 'checked' : ''} ${canEditPerms ? '' : 'disabled'} onchange="toggleUserPermission(${u.id}, 'canReport')" /> Report
-          </label>
-        </div>
-      `;
+      : [
+          ['canReq', 'Req'],
+          ['canIssue', 'Issue'],
+          ['canStockIn', 'StockIn'],
+          ['canStockOut', 'StockOut'],
+          ['canViewReport', 'Report']
+        ].map(([k, lbl]) => {
+          const active = Boolean(perms[k]);
+          return canAssignPerms
+            ? `<button type="button" class="pill ${active ? 'pill-ok' : 'pill-out'}" style="cursor:pointer;border:none;margin:1px;" onclick="toggleUserPermission(${u.id}, '${k}')" title="Click to toggle ${lbl} permission">${active ? '✓' : '✕'} ${lbl}</button>`
+            : `<span class="pill ${active ? 'pill-ok' : 'pill-out'}" style="margin:1px;">${active ? '✓' : '✕'} ${lbl}</span>`;
+        }).join(' ');
 
     return `
       <tr>
         <td style="font-weight:700;">${escapeHtml(u.name)}</td>
         <td><span class="pill pill-purple">${escapeHtml(u.dept)}</span></td>
         <td><span class="pill pill-blue">${escapeHtml(u.role)}</span></td>
-        <td>${permControls}</td>
-        <td><code style="color:var(--gold-light);font-weight:800;">${escapeHtml(u.pin)}</code></td>
+        <td>${permBadges}</td>
+        <td><code style="color:var(--gold-light);font-weight:800;">${u.role === 'OWNER' && !isOwner() ? '••••' : escapeHtml(u.pin)}</code></td>
         <td class="no-print">${u.role === 'OWNER' ? '—' : `<button class="btn btn-danger btn-sm" onclick="removeUserAccount(${u.id})">Revoke</button>`}</td>
       </tr>
     `;
@@ -4783,9 +4921,10 @@ function renderAuditCatalogTable() {
   const filtered = state.items.filter(it => !q || it.name.toUpperCase().includes(q));
   tbody.innerHTML = filtered.length
     ? filtered.map((it, idx) => {
-        const depts = Array.isArray(it.deptNames) && it.deptNames.length
-          ? it.deptNames.map(d => `<span class="pill pill-blue" style="margin:1px;">${escapeHtml(d)}</span>`).join(' ')
-          : `<span style="font-size:11px;color:var(--text-muted);">Unassigned</span>`;
+        const assignedDepts = state.departments
+          .filter(d => Array.isArray(d.allowedItems) && d.allowedItems.some(n => n.toUpperCase() === it.name.toUpperCase()))
+          .map(d => d.name);
+
         return `
           <tr>
             <td>${idx + 1}</td>
@@ -4795,7 +4934,7 @@ function renderAuditCatalogTable() {
                 ${units.map(u => `<option value="${escapeHtml(u)}" ${it.unit === u ? 'selected' : ''}>${escapeHtml(u)}</option>`).join('')}
               </select>
             </td>
-            <td>${depts}</td>
+            <td>${assignedDepts.length ? assignedDepts.map(dn => `<span class="pill pill-blue" style="margin:2px;">${escapeHtml(dn)}</span>`).join(' ') : '<span style="font-size:11px;color:var(--text-muted);">Unassigned</span>'}</td>
             <td class="no-print"><button class="btn btn-danger btn-sm" onclick="deleteCatalogItem(${it.id})">Remove</button></td>
           </tr>
         `;
@@ -4820,7 +4959,7 @@ function renderAuditLogTable() {
     : `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:18px;">No audit variance checks logged yet.</td></tr>`;
 }
 
-// ==================== EXPORTS & OFFLINE BACKUPS ====================
+// ==================== EXPORTS, BACKUP & PLATFORM RECOVERY ====================
 function downloadBlob(content, filename, mime) {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -4855,11 +4994,11 @@ function exportDepartmentReportCSV() {
   ];
   state.departments.forEach(d => {
     const uCount = state.users.filter(u => u.dept.toUpperCase() === d.name.toUpperCase()).length;
-    const itemCount = state.items.filter(it => Array.isArray(it.deptNames) && it.deptNames.includes(d.name)).length;
+    const fItems = Array.isArray(d.allowedItems) ? d.allowedItems.length : 0;
     const reqs = state.requisitions.filter(r => r.dept.toUpperCase() === d.name.toUpperCase());
     const reqQty = reqs.reduce((s, r) => s + (Number(r.reqQty) || 0), 0);
     const issuedQty = reqs.filter(r => r.status === 'APPROVED').reduce((s, r) => s + (Number(r.approvedQty) || 0), 0);
-    rows.push([`"${d.name}"`, uCount, itemCount, reqs.length, reqQty, issuedQty].join(','));
+    rows.push([`"${d.name}"`, uCount, fItems, reqs.length, reqQty, issuedQty].join(','));
   });
   downloadBlob(rows.join('\n'), `${state.bizName.replace(/\s+/g, '_')}_Dept_Summary_${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv');
   showToast('Exported Department Summary CSV.');
@@ -4906,7 +5045,7 @@ function downloadFullPlatformBackup() {
   if (!isCreator()) return;
   downloadBlob(
     JSON.stringify(platform, null, 2),
-    `Beam_All_Restaurants_Backup_${new Date().toISOString().slice(0, 10)}.json`,
+    `Beam_Platform_All_Restaurants_Logins_${new Date().toISOString().slice(0, 10)}.json`,
     'application/json'
   );
   showToast('Downloaded full platform backup (all restaurants, keys & logins).');
@@ -4921,15 +5060,15 @@ function restoreFullPlatformBackup(e) {
     try {
       const parsed = JSON.parse(ev.target.result);
       if (!parsed || !Array.isArray(parsed.tenants)) {
-        throw new Error('Invalid platform backup');
+        throw new Error('Invalid platform backup file');
       }
       platform = normalizePlatformSchema(parsed);
       state = getActiveTenant();
       saveState();
       refreshAll();
-      showToast(`Restored ${platform.tenants.length} restaurant(s) & all logins.`);
+      showToast(`Restored ${platform.tenants.length} restaurant(s) and all logins!`);
     } catch (err) {
-      showToast('Could not restore platform backup: invalid JSON file.');
+      showToast('Could not restore platform file: invalid JSON.');
     }
   };
   reader.readAsText(file);
@@ -4937,6 +5076,10 @@ function restoreFullPlatformBackup(e) {
 }
 
 renderPinDirectory();
+pullPlatformFromSupabase(true);
+setInterval(() => {
+  pullPlatformFromSupabase(true);
+}, 15000);
 </script>
 </body>
 </html>
